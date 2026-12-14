@@ -1,6 +1,6 @@
 # Kitchen Display (Arduino UNO Q)
 
-Touch-screen kitchen dashboard. Untested on hardware: check API names against current App Lab examples.
+Touch-screen kitchen dashboard.
 
 ## Layout
 - `sketch/sketch.ino` - MCU side: reads Modulino Thermo and Distance, exposes them over the Bridge.
