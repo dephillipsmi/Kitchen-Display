@@ -1,0 +1,5 @@
+name: Kitchen Display
+description: Kitchen reminder display - calendar, weather, room temperature, ISS tracker and global alerts.
+icon: 🗓️
+bricks:
+  - arduino:web_ui: {}

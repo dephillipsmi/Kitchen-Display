@@ -1,0 +1,4 @@
+[Desktop Entry]
+Type=Application
+Name=Kitchen screen control
+Exec=python3 /home/arduino/screen_control.py

@@ -1,0 +1,21 @@
+{
+  "calendar_urls": [
+    {
+      "name": "Family (Apple)",
+      "url": "webcal://pXX-caldav.icloud.com/published/2/YOUR-SHARED-CALENDAR-ID"
+    },
+    {
+      "name": "Google",
+      "url": "https://calendar.google.com/calendar/ical/YOUR-ADDRESS/private-YOUR-SECRET/basic.ics"
+    }
+  ],
+  "openweather_key": "YOUR_OPENWEATHER_API_KEY",
+  "lat": 42.808383,
+  "lon": -84.143206,
+  "units": "imperial",
+  "popular_holidays": true,
+  "calendar_refresh_seconds": 120,
+  "sleep_enabled": true,
+  "wake_distance_mm": 1000,
+  "sleep_after_seconds": 120
+}

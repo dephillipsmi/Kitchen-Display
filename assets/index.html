@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kitchen LCARS</title>
+<link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--or:#ff9900;--pk:#cc99cc;--bl:#9999ff;--sa:#ff9966;--pe:#ffcc99;--rd:#cc6666;--tx:#ffcc99;--dim:#9a7aa0;
+--font:"Antonio","Arial Narrow","Impact",sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:var(--tx);font-family:var(--font);text-transform:uppercase;letter-spacing:.04em;cursor:none}
+#app{display:grid;grid-template-columns:230px 1fr;grid-template-rows:110px 1fr 40px;gap:8px;height:100%;padding:14px}
+/* elbow + top bar */
+#elbow{background:var(--or);border-radius:60px 0 0 0;display:flex;align-items:flex-end;justify-content:flex-end;padding:8px 14px;color:#000;font-size:30px;font-weight:700}
+#topbar{display:flex;gap:8px;align-items:stretch}
+#title{flex:1;background:var(--pk);color:#000;font-size:44px;font-weight:700;display:flex;align-items:center;justify-content:space-between;padding:0 24px;border-radius:0 40px 40px 0}
+#clock{font-size:56px}
+.cap{width:90px;background:var(--bl);border-radius:0 40px 40px 0}
+/* side */
+#side{display:flex;flex-direction:column;gap:8px}
+.blk{background:var(--or);color:#000;font-size:22px;font-weight:700;padding:6px 12px;text-align:right;display:flex;align-items:flex-end;justify-content:flex-end}
+.blk.big{flex:1}.pk{background:var(--pk)}.bl{background:var(--bl)}.sa{background:var(--sa)}.pe{background:var(--pe)}
+#roomblk{flex:none;height:150px;flex-direction:column;align-items:flex-end;justify-content:space-between;background:var(--sa)}
+#roomblk span{font-size:56px;line-height:1}
+/* main */
+#main{display:grid;grid-template-columns:2fr 1fr;gap:20px;min-height:0;padding:6px 8px}
+.panel{display:flex;flex-direction:column;min-height:0}
+.lab{background:var(--bl);color:#000;font-size:26px;font-weight:700;padding:2px 18px;border-radius:0 24px 24px 0;margin-bottom:10px;display:flex;justify-content:space-between}
+.lab.o{background:var(--or)}.lab.p{background:var(--pk)}
+#grid{flex:1;display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:1fr;gap:4px;min-height:0}
+.dow{color:var(--pk);text-align:center;font-size:18px}
+.day{border-left:4px solid var(--bl);background:#0d0a14;padding:2px 6px;font-size:18px;overflow:hidden;min-height:0}
+.day.out{opacity:.3}.day.today{background:var(--or);color:#000;border-color:var(--pk)}
+.day .n{font-weight:700}.ev{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--pk)}
+.day.today .ev{color:#000}
+.ev.hol{color:var(--pe);font-weight:700;white-space:normal;line-height:1.05;margin-bottom:2px}.day.today .ev.hol{color:#000}
+.item.hol{border-left-color:var(--bl)}
+#right{display:flex;flex-direction:column;gap:14px;min-height:0}
+#agenda{flex:1;min-height:0}#list{overflow:auto;flex:1}
+.item{padding:6px 12px;margin-bottom:6px;border-left:10px solid var(--or);background:#0d0a14;font-size:24px}
+.item small{display:block;color:var(--pk);font-size:18px}
+#wxnow{display:flex;align-items:center;gap:12px;font-size:60px;color:var(--pe)}
+#wxnow img{width:80px;height:80px}#wxnow small{display:block;font-size:20px;color:var(--pk)}
+#fc{display:flex;justify-content:space-between;margin-top:6px}
+.fd{text-align:center;font-size:18px;color:var(--pe)}.fd img{width:48px;height:48px;display:block;margin:auto}
+#foot{display:flex;gap:8px}#foot div{height:100%}
+</style></head>
+<body>
+<div id="app">
+ <div id="elbow">KITCHEN</div>
+ <div id="topbar"><div id="title"><span>Daily Status</span><span id="clock"></span></div><div class="cap"></div></div>
+ <div id="side">
+  <div class="blk pk" style="height:60px"><span id="date"></span></div>
+  <div class="blk" id="roomblk"><div>Ambient</div><span id="room">--</span><div id="hum"></div></div>
+  <div class="blk bl" style="height:50px">Calendar</div>
+  <div class="blk pe" style="height:50px">Weather</div>
+  <a class="blk" href="/iss.html?from=/" style="height:70px;background:var(--rd);text-decoration:none;flex-direction:column;align-items:flex-end;justify-content:space-between">ISS<small id="issnext" style="font-size:16px"></small></a>
+  <a class="blk" href="/threats.html?from=/" style="height:50px;background:var(--pk);text-decoration:none">Global Alerts</a>
+  <div class="blk big sa"></div>
+ </div>
+ <div id="main">
+  <section class="panel"><div class="lab"><span id="mname"></span><span id="calstat">Schedule</span></div><div id="grid"></div></section>
+  <div id="right">
+   <section class="panel" id="agenda"><div class="lab o"><span>Today</span></div><div id="list"></div></section>
+   <section class="panel"><div class="lab p"><span>Planetary Conditions</span></div><div id="wxnow"></div><div id="fc"></div></section>
+  </div>
+ </div>
+ <div id="foot" style="grid-column:1/3"><div style="flex:0 0 230px;background:var(--or);border-radius:0 0 0 40px"></div><div style="flex:1;background:var(--pk)"></div><div style="width:90px;background:var(--bl);border-radius:0 0 40px 0"></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const sameDay=(a,b)=>a.toDateString()===b.toDateString();
+const icon=c=>`https://openweathermap.org/img/wn/${c}@2x.png`;
+const esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+let S=null;
+const P=s=>s.length===10?new Date(s+"T00:00:00"):new Date(s);
+function eventsOn(day){
+  const hol=(S?.holidays||[]).filter(h=>sameDay(P(h.date),day)).map(h=>({title:h.title,allday:true,hol:true,start:h.date,end:h.date}));
+  const ev=(S?.events||[]).filter(e=>{const s=P(e.start),en=P(e.end);
+    return e.allday?(day>=s&&day<en):sameDay(s,day)}).sort((a,b)=>P(a.start)-P(b.start));
+  return hol.concat(ev);
+}
+function tick(){
+  const n=new Date();
+  $("clock").textContent=n.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+  $("date").textContent=n.toLocaleDateString([],{weekday:"short",month:"short",day:"numeric"});
+}
+function drawCal(){
+  const n=new Date(),y=n.getFullYear(),m=n.getMonth();
+  $("mname").textContent=n.toLocaleDateString([],{month:"long",year:"numeric"});
+  let h=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d=>`<div class="dow">${d}</div>`).join("");
+  const first=new Date(y,m,1),start=new Date(y,m,1-first.getDay());
+  const rows=Math.ceil((first.getDay()+new Date(y,m+1,0).getDate())/7);
+  for(let i=0;i<rows*7;i++){
+    const d=new Date(start);d.setDate(start.getDate()+i);
+    const ev=eventsOn(d).slice(0,3).map(e=>`<div class="ev${e.hol?" hol":""}">${esc(e.title)}</div>`).join("");
+    h+=`<div class="day ${d.getMonth()!==m?"out":""} ${sameDay(d,n)?"today":""}"><span class="n">${d.getDate()}</span>${ev}</div>`;
+  }
+  $("grid").innerHTML=h;
+  $("grid").style.gridTemplateRows="auto repeat("+rows+",1fr)";
+}
+function drawToday(){
+  const ev=eventsOn(new Date());
+  $("list").innerHTML=ev.length?ev.map(e=>`<div class="item${e.hol?" hol":""}">${esc(e.title)}<small>${e.hol?"US holiday":e.allday?"All day":P(e.start).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}</small></div>`).join(""):'<div class="item" style="border-color:var(--bl)">No events scheduled</div>';
+}
+function drawWx(){
+  const w=S.weather;if(!w)return;
+  $("wxnow").innerHTML=`<img src="${icon(w.icon)}"><div>${Math.round(w.temp)}°<small>${w.desc} · feels ${Math.round(w.feels)}° · wind ${Math.round(w.wind)}</small></div>`;
+  $("fc").innerHTML=S.forecast.map(f=>`<div class="fd">${P(f.date).toLocaleDateString([],{weekday:"short"})}<img src="${icon(f.icon)}">${Math.round(f.hi)}° / ${Math.round(f.lo)}°</div>`).join("");
+}
+function drawCalStatus(){
+  const c=S&&S.calendar,el=$("calstat");
+  if(!c){el.textContent="Loading calendar";return;}
+  const t=c.updated?new Date(c.updated*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"never";
+  el.textContent=c.error?"Calendar error - last "+t:"Updated "+t;
+  el.title=c.error||"";
+}
+$("mname").addEventListener("pointerdown",()=>{$("calstat").textContent="Refreshing...";fetch("/api/refresh").catch(()=>{});});
+let lastKey="";
+async function poll(){
+  try{
+    S=await (await fetch("/api/state")).json();
+    const ps=S.passes&&S.passes[0];
+    $("issnext").textContent=ps?"Next "+new Date(ps.start).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"}):"";
+    if(S.temp!=null){$("room").textContent=S.temp.toFixed(1)+"°";$("hum").textContent="Humidity "+Math.round(S.hum)+"%";}
+    const key=JSON.stringify([S.events,S.holidays,S.weather,S.forecast,new Date().toDateString()]);
+    drawCalStatus();
+    if(key!==lastKey){lastKey=key;drawCal();drawToday();drawWx();}
+  }catch(e){}
+}
+setInterval(tick,1000);setInterval(poll,2000);tick();poll();
+document.addEventListener("pointerdown",()=>fetch("/api/wake").catch(()=>{}));
+</script></body></html>

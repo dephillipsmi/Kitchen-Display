@@ -1,0 +1,461 @@
+import csv, io, json, os, re, subprocess, threading, time, urllib.error, urllib.request, urllib.parse, zipfile
+from datetime import datetime, date, timedelta, timezone
+
+import holidays
+import icalendar, recurring_ical_events
+from arduino.app_utils import App, Bridge
+from arduino.app_bricks.web_ui import WebUI
+from skyfield.api import Loader, wgs84
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CFG = json.load(open(os.path.join(HERE, "config.json")))
+
+state = {"temp": None, "hum": None, "dist": -1,
+         "weather": None, "forecast": [], "events": [], "calendar": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "updated": 0}
+state["home"] = {"lat": CFG["lat"], "lon": CFG["lon"]}
+
+last_seen = time.time()
+last_ok = time.time()
+
+
+def wake():
+    """Someone is near or touched the screen: restart the sleep timer."""
+    global last_seen
+    last_seen = time.time()
+    return {"ok": True}
+
+
+def sensor_loop():
+    """Reads the Modulinos and sets state["awake"]. The host helper (host/screen_control.py)
+    watches that flag and powers the monitor on or off."""
+    global last_ok
+    sensor_err = [False]
+    wake_mm = CFG.get("wake_distance_mm", 1000)
+    sleep_after = CFG.get("sleep_after_seconds", 120)
+    while True:
+        try:
+            t, h, d = Bridge.call("read_sensors").split(",")
+            state["temp"], state["hum"], state["dist"] = float(t), float(h), int(d)
+            last_ok = time.time()
+            if 0 < state["dist"] < wake_mm:
+                wake()
+            if sensor_err[0]:
+                print("sensor recovered")
+            sensor_err[0] = False
+        except Exception as e:
+            if not sensor_err[0]:  # log once per failure streak, not twice a second
+                print("sensor error:", e)
+            sensor_err[0] = True
+        timer_awake = time.time() - last_seen < sleep_after
+        sensor_dead = time.time() - last_ok > 30  # fail open: never go dark because the sensor is broken
+        state["awake"] = (not CFG.get("sleep_enabled", True)) or timer_awake or sensor_dead
+        time.sleep(0.2)
+
+
+def fetch_json(url):
+    with urllib.request.urlopen(url, timeout=15) as r:
+        return json.load(r)
+
+
+def weather_loop():
+    while True:
+        try:
+            q = urllib.parse.urlencode({"lat": CFG["lat"], "lon": CFG["lon"],
+                                        "units": CFG["units"], "appid": CFG["openweather_key"]})
+            base = "https://api.openweathermap.org/data/2.5/"
+            cur = fetch_json(base + "weather?" + q)
+            fc = fetch_json(base + "forecast?" + q)  # 3-hourly, 5 days
+            state["weather"] = {"temp": cur["main"]["temp"], "feels": cur["main"]["feels_like"],
+                                "desc": cur["weather"][0]["description"],
+                                "icon": cur["weather"][0]["icon"], "hum": cur["main"]["humidity"],
+                                "wind": cur["wind"]["speed"]}
+            days = {}
+            for it in fc["list"]:
+                d = datetime.fromtimestamp(it["dt"]).date().isoformat()
+                x = days.setdefault(d, {"date": d, "hi": -999, "lo": 999, "icon": None})
+                x["hi"] = max(x["hi"], it["main"]["temp_max"])
+                x["lo"] = min(x["lo"], it["main"]["temp_min"])
+                if "12:00" in it["dt_txt"] or x["icon"] is None:
+                    x["icon"] = it["weather"][0]["icon"]
+            state["forecast"] = list(days.values())[:5]
+        except Exception as e:
+            print("weather error:", e)
+        time.sleep(600)
+
+
+calendar_refresh = threading.Event()  # set by /api/refresh to reload the calendar right now
+
+
+def calendar_sources():
+    """config.json: "calendar_urls": ["url", ...] or [{"name": "Family", "url": "..."}, ...].
+    The older single "calendar_url" still works."""
+    urls = CFG.get("calendar_urls") or ([CFG["calendar_url"]] if CFG.get("calendar_url") else [])
+    out = []
+    for i, u in enumerate(urls):
+        if isinstance(u, str):
+            u = {"name": "Calendar %d" % (i + 1), "url": u}
+        out.append(u)
+    return out
+
+
+def load_one_calendar(url):
+    url = url.replace("webcal://", "https://")
+    req = urllib.request.Request(url, headers={"User-Agent": "kitchen-display", "Cache-Control": "no-cache"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        cal = icalendar.Calendar.from_ical(r.read())
+    start = date.today().replace(day=1) - timedelta(days=7)
+    end = start + timedelta(days=50)
+    out = []
+    for ev in recurring_ical_events.of(cal).between(start, end):
+        s, e = ev["DTSTART"].dt, ev["DTEND"].dt if "DTEND" in ev else ev["DTSTART"].dt
+        allday = not isinstance(s, datetime)
+        out.append({"title": str(ev.get("SUMMARY", "")), "allday": allday,
+                    "start": s.isoformat(), "end": e.isoformat()})
+    return out
+
+
+last_good = {}  # url -> events from its last successful load
+
+
+def load_calendar():
+    """Loads every configured calendar. One failing calendar keeps its old events and reports
+    an error, but does not hide the others. Raises only if every calendar fails."""
+    sources = calendar_sources()
+    if not sources:
+        raise ValueError("no calendar_urls in config.json")
+    errors = []
+    for src in sources:
+        try:
+            last_good[src["url"]] = load_one_calendar(src["url"])
+        except Exception as e:
+            errors.append("%s: %s: %s" % (src["name"], type(e).__name__, e))
+    events = []
+    for src in sources:
+        events += last_good.get(src["url"], [])
+    if len(errors) == len(sources):
+        raise RuntimeError("; ".join(errors))
+    return events, "; ".join(errors) or None
+
+
+def calendar_loop():
+    while True:
+        try:
+            events, err = load_calendar()
+            state["events"] = events
+            state["calendar"] = {"updated": time.time(), "error": err, "count": len(events)}
+            if err:
+                print("calendar error:", err)
+            wait = CFG.get("calendar_refresh_seconds", 120) if not err else 60
+        except Exception as e:
+            msg = "%s: %s" % (type(e).__name__, e)
+            print("calendar error:", msg)
+            state["calendar"] = {"updated": (state.get("calendar") or {}).get("updated", 0),
+                                 "error": msg, "count": len(state["events"])}
+            wait = 60  # retry failures quickly
+        calendar_refresh.wait(wait)
+        calendar_refresh.clear()
+
+
+TLE_URL = "https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=tle"
+COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+           "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
+sf_loader = Loader(os.path.join(HERE, "data"))  # caches the TLE and de421.bsp
+
+
+def compass(az):
+    return COMPASS[int((az + 11.25) // 22.5) % 16]
+
+
+def compute_passes(sat, ts, eph, home, days=10, count=3):
+    """Passes above 10 degrees that are visible: ISS sunlit, sky dark (sun below -6 deg)."""
+    t0 = ts.now()
+    t1 = ts.from_datetime(t0.utc_datetime() + timedelta(days=days))
+    times, events = sat.find_events(home, t0, t1, altitude_degrees=10.0)
+    observer = eph["earth"] + home
+    passes, cur = [], {}
+    for t, ev in zip(times, events):
+        alt, az, _ = (sat - home).at(t).altaz()
+        iso = t.utc_datetime().astimezone().isoformat()
+        if ev == 0:
+            cur = {"start": iso, "from": compass(az.degrees)}
+        elif ev == 1 and cur:
+            sun_alt = observer.at(t).observe(eph["sun"]).apparent().altaz()[0].degrees
+            cur["max_el"] = round(alt.degrees)
+            cur["visible"] = bool(sat.at(t).is_sunlit(eph)) and bool(sun_alt < -6)
+        elif ev == 2 and cur:
+            cur["end"], cur["to"] = iso, compass(az.degrees)
+            if cur.get("visible"):
+                passes.append(cur)
+            cur = {}
+    return passes[:count]
+
+
+def pass_loop():
+    home = wgs84.latlon(CFG["lat"], CFG["lon"])
+    ts = sf_loader.timescale()
+    eph = None
+    while True:
+        try:
+            if eph is None:
+                eph = sf_loader("de421.bsp")  # ~17 MB, downloaded once
+            path = os.path.join(HERE, "data", "iss.tle")
+            stale = not os.path.exists(path) or time.time() - os.path.getmtime(path) > 86400
+            sat = sf_loader.tle_file(TLE_URL, reload=stale, filename="iss.tle")[0]
+            state["passes"] = compute_passes(sat, ts, eph, home)
+            time.sleep(3600)
+        except Exception as e:
+            print("pass error:", e)
+            time.sleep(600)
+
+
+def fetch_json_ua(url, timeout=30):
+    req = urllib.request.Request(url, headers={"User-Agent": "kitchen-display"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def iso_to_epoch(s):
+    return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+
+
+def ago_text(t):
+    m = int((time.time() - t) / 60)
+    return "%d min ago" % m if m < 90 else "%d h ago" % (m // 60) if m < 2880 else "%d days ago" % (m // 1440)
+
+
+def when(t):
+    return datetime.fromtimestamp(t).strftime("%a %b %d, %I:%M %p").replace(" 0", " ") + " (" + ago_text(t) + ")"
+
+
+def http_only(u):
+    return u if isinstance(u, str) and u.startswith(("http://", "https://")) else None
+
+
+def src_usgs():  # earthquakes M4.5+, past 24 h
+    d = fetch_json_ua("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson")
+    out = []
+    for f in d["features"]:
+        p = f["properties"]
+        lon, lat, *rest = f["geometry"]["coordinates"]
+        m = p.get("mag") or 0
+        t = (p.get("time") or 0) / 1000
+        details = [["Magnitude", "%s %s" % (m, p.get("magType") or "")],
+                   ["Location", p.get("place") or ""], ["Time", when(t)]]
+        if rest:
+            details.append(["Depth", "%.0f km" % rest[0]])
+        if p.get("tsunami"):
+            details.append(["Tsunami", "Tsunami information issued"])
+        if p.get("felt"):
+            details.append(["Felt reports", str(p["felt"])])
+        if p.get("alert"):
+            details.append(["PAGER alert", str(p["alert"]).title()])
+        links = [{"label": "USGS event page", "url": http_only(p.get("url"))}]
+        out.append({"type": "quake", "title": p.get("title", "Earthquake"), "lat": lat, "lon": lon, "time": t,
+                    "sev": 3 if m >= 6.5 else 2 if m >= 5.5 else 1, "details": details,
+                    "links": [l for l in links if l["url"]], "source": "USGS"})
+    return out
+
+
+def src_eonet():  # NASA EONET open natural events (wildfire, storm, volcano, flood...)
+    d = fetch_json_ua("https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=7")
+    out = []
+    for ev in d["events"]:
+        pts = [g for g in ev["geometry"] if g.get("type") == "Point"]
+        if not pts:
+            continue
+        g = pts[-1]
+        cat = ev["categories"][0]
+        typ = {"wildfires": "fire", "severeStorms": "storm", "volcanoes": "volcano",
+               "floods": "flood"}.get(cat["id"], "other")
+        t = iso_to_epoch(g["date"])
+        details = [["Category", cat.get("title", "")], ["Last update", when(t)]]
+        if g.get("magnitudeValue") is not None:
+            details.append(["Magnitude", "%s %s" % (g["magnitudeValue"], g.get("magnitudeUnit") or "")])
+        if ev.get("description"):
+            details.append(["About", ev["description"]])
+        links = [{"label": "Source: " + str(sr.get("id", "link")), "url": http_only(sr.get("url"))}
+                 for sr in ev.get("sources", [])[:3]]
+        out.append({"type": typ, "title": ev["title"], "lat": g["coordinates"][1], "lon": g["coordinates"][0],
+                    "time": t, "sev": 1, "details": details, "links": [l for l in links if l["url"]],
+                    "source": "NASA EONET"})
+    return out
+
+
+def src_gdacs():  # current disaster alerts with Green/Orange/Red levels (quakes skipped: USGS covers them)
+    d = fetch_json_ua("https://www.gdacs.org/gdacsapi/api/Events/geteventlist/latest")
+    names = {"TC": "Tropical cyclone", "FL": "Flood", "VO": "Volcano", "WF": "Wildfire", "DR": "Drought"}
+    out = []
+    for f in d["features"]:
+        p = f["properties"]
+        if f["geometry"]["type"] != "Point" or p.get("eventtype") == "EQ":
+            continue
+        if str(p.get("iscurrent", "true")).lower() != "true":
+            continue
+        typ = {"TC": "storm", "FL": "flood", "VO": "volcano", "WF": "fire"}.get(p.get("eventtype"), "other")
+        sev = {"Red": 3, "Orange": 2}.get(p.get("alertlevel"), 1)
+        lon, lat = f["geometry"]["coordinates"][:2]
+        t = iso_to_epoch(p["fromdate"]) if p.get("fromdate") else 0
+        details = [["Type", names.get(p.get("eventtype"), p.get("eventtype") or "")],
+                   ["Alert level", p.get("alertlevel") or ""]]
+        if p.get("country"):
+            details.append(["Country", str(p["country"])])
+        sd = p.get("severitydata")
+        if isinstance(sd, dict) and sd.get("severitytext"):
+            details.append(["Severity", sd["severitytext"]])
+        if p.get("description") and p.get("description") != p.get("name"):
+            details.append(["About", p["description"]])
+        if t:
+            details.append(["Started", when(t)])
+        u = p.get("url")
+        report = http_only(u.get("report")) if isinstance(u, dict) else http_only(u)
+        out.append({"type": typ, "title": p.get("name") or p.get("eventname") or "Disaster alert",
+                    "lat": lat, "lon": lon, "time": t, "sev": sev, "details": details,
+                    "links": [{"label": "GDACS report", "url": report}] if report else [], "source": "GDACS"})
+    return out
+
+
+def fetch_bytes(url, timeout=60):
+    req = urllib.request.Request(url, headers={"User-Agent": "kitchen-display"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+CAMEO = {"18": "Assault", "19": "Armed fight", "20": "Mass violence"}
+gdelt_cache = {}  # export file name -> {(lat, lon): {"n", "place", "kinds", "urls"}}
+
+
+def gdelt_file(url):
+    """Aggregate one 15-minute GDELT 2.0 events file: violent events (CAMEO root 18/19/20) by place."""
+    z = zipfile.ZipFile(io.BytesIO(fetch_bytes(url)))
+    agg = {}
+    with z.open(z.namelist()[0]) as fh:
+        for row in csv.reader(io.TextIOWrapper(fh, encoding="utf-8", errors="replace"), delimiter="\t"):
+            if len(row) < 58 or row[28] not in CAMEO:
+                continue
+            if row[51] not in ("2", "3", "4", "5"):  # skip country-level (centroid) locations
+                continue
+            try:
+                key = (round(float(row[56]), 2), round(float(row[57]), 2))
+                n = int(row[31] or 1)
+            except ValueError:
+                continue
+            e = agg.setdefault(key, {"n": 0, "place": row[52], "kinds": {}, "urls": []})
+            e["n"] += n
+            e["kinds"][CAMEO[row[28]]] = e["kinds"].get(CAMEO[row[28]], 0) + n
+            if len(row) > 60 and http_only(row[60]) and len(e["urls"]) < 3 and row[60] not in e["urls"]:
+                e["urls"].append(row[60])
+    return agg
+
+
+def src_gdelt():  # violent-event news from GDELT 2.0 event files, last ~2 hours
+    latest = fetch_bytes("http://data.gdeltproject.org/gdeltv2/lastupdate.txt").decode().split("\n")[0].split()[-1]
+    m = re.search(r"(.*/)(\d{14})\.export\.CSV\.zip", latest)
+    if not m:
+        raise ValueError("unexpected lastupdate.txt: " + latest)
+    base, stamp = m.group(1), datetime.strptime(m.group(2), "%Y%m%d%H%M%S")
+    names = [(stamp - timedelta(minutes=15 * i)).strftime("%Y%m%d%H%M%S") for i in range(8)]
+    for nm in names:
+        if nm not in gdelt_cache:
+            try:
+                gdelt_cache[nm] = gdelt_file("%s%s.export.CSV.zip" % (base, nm))
+            except urllib.error.HTTPError as e:
+                if e.code != 404:
+                    raise
+    for nm in list(gdelt_cache):
+        if nm not in names:
+            del gdelt_cache[nm]
+    total = {}
+    for agg in gdelt_cache.values():
+        for key, e in agg.items():
+            t = total.setdefault(key, {"n": 0, "place": e["place"], "kinds": {}, "urls": []})
+            t["n"] += e["n"]
+            for k, v in e["kinds"].items():
+                t["kinds"][k] = t["kinds"].get(k, 0) + v
+            for u in e["urls"]:
+                if len(t["urls"]) < 3 and u not in t["urls"]:
+                    t["urls"].append(u)
+    when_t = stamp.replace(tzinfo=timezone.utc).timestamp()
+    out = []
+    for key, e in sorted(total.items(), key=lambda kv: -kv[1]["n"])[:300]:
+        kinds = ", ".join("%s (%d)" % kv for kv in sorted(e["kinds"].items(), key=lambda kv: -kv[1]))
+        out.append({"type": "conflict", "title": "%s (%d reports)" % (e["place"], e["n"]), "lat": key[0], "lon": key[1],
+                    "time": when_t, "sev": 2 if e["n"] >= 50 else 1,
+                    "details": [["Place", e["place"]], ["News mentions", str(e["n"])],
+                                ["Event types", kinds], ["Window", "Last 2 hours, latest data " + when(when_t)],
+                                ["Note", "Automated news analysis (GDELT): unverified reports, not confirmed incidents"]],
+                    "links": [{"label": "News article %d" % (i + 1), "url": u} for i, u in enumerate(e["urls"])],
+                    "source": "GDELT"})
+    return out
+
+
+alert_store, alert_errors = {}, {}
+
+
+def publish_alerts():
+    state["alerts"] = {"updated": time.time(),
+                       "items": [x for v in list(alert_store.values()) for x in v],
+                       "sources": sorted(alert_store), "errors": dict(alert_errors)}
+
+
+def run_source(name, fn):
+    """Each feed runs in its own thread so a slow or failing one never blocks the others."""
+    while True:
+        try:
+            alert_store[name] = fn()
+            alert_errors.pop(name, None)
+        except Exception as e:
+            alert_errors[name] = "%s: %s" % (type(e).__name__, e)
+            print("alert feed %s failed: %s" % (name, alert_errors[name]))
+        publish_alerts()
+        time.sleep(120 if name in alert_errors else 600)  # retry failures sooner
+
+
+def start_alerts():
+    publish_alerts()  # page leaves "Loading" immediately, even if every feed fails
+    for name, fn in (("USGS", src_usgs), ("NASA EONET", src_eonet), ("GDACS", src_gdacs), ("GDELT", src_gdelt)):
+        threading.Thread(target=run_source, args=(name, fn), daemon=True).start()
+
+
+HOLIDAY_NAMES = {"Washington's Birthday": "Presidents' Day",
+                 "Juneteenth National Independence Day": "Juneteenth",
+                 "Martin Luther King Jr. Day": "MLK Day"}
+
+
+def holiday_loop():
+    """US holidays computed offline with the 'holidays' package (no network, no key)."""
+    while True:
+        try:
+            cats = ("public", "unofficial") if CFG.get("popular_holidays", True) else ("public",)
+            y = date.today().year
+            h = holidays.US(years=[y - 1, y, y + 1], categories=cats)
+            state["holidays"] = [{"date": d.isoformat(), "title": HOLIDAY_NAMES.get(n, n)}
+                                 for d, n in sorted(h.items())]
+        except Exception as e:
+            print("holiday error:", e)
+        time.sleep(86400)
+
+
+# WebUI brick: serves the pages in ../assets (index.html, lcars.html, iss.html, threats.html)
+# on port 7000 and exposes the JSON the pages poll.
+ui = WebUI()
+ui.expose_api("GET", "/api/state", lambda: state)
+
+
+def refresh_calendar():
+    calendar_refresh.set()
+    return {"ok": True}
+
+
+ui.expose_api("GET", "/api/refresh", refresh_calendar)
+ui.expose_api("GET", "/api/wake", wake)
+
+
+for fn in (sensor_loop, weather_loop, calendar_loop, pass_loop, start_alerts, holiday_loop):
+    threading.Thread(target=fn, daemon=True).start()
+
+
+def loop():
+    time.sleep(1)
+
+
+App.run(user_loop=loop)
