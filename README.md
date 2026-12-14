@@ -1,6 +1,19 @@
 # Kitchen Display (Arduino UNO Q)
 
-Touch-screen kitchen dashboard.
+Touch-screen kitchen dashboard. This has a Star Trek TNG theme styling. This can display Apple iOS calendars and Google Calendars.
+
+## Hardware
+This requires the following hardware:
+- Arduino Uno Q processor
+- Arduino Thermo Modulino
+- Arduino Distance Modulino
+- Touch Screen Display
+- USB Hub with HDMI Output
+
+## Other Requirements
+OpenWeather API Key
+
+Also see Calendar section about links to calendars to be displayed.
 
 ## Layout
 - `sketch/sketch.ino` - MCU side: reads Modulino Thermo and Distance, exposes them over the Bridge.
