@@ -21,7 +21,9 @@ html,body{margin:0;height:100%;background:#000;color:var(--tx);font-family:var(-
 .blk{background:var(--or);color:#000;font-size:22px;font-weight:700;padding:6px 12px;text-align:right;display:flex;align-items:flex-end;justify-content:flex-end}
 .blk.big{flex:1}.pk{background:var(--pk)}.bl{background:var(--bl)}.sa{background:var(--sa)}.pe{background:var(--pe)}
 #roomblk{flex:none;height:150px;flex-direction:column;align-items:flex-end;justify-content:space-between;background:var(--sa)}
-#roomblk span{font-size:56px;line-height:1}
+#roomblk span,#boilblk span{font-size:56px;line-height:1}
+#boilblk{flex:none;height:120px;flex-direction:column;align-items:flex-end;justify-content:space-between;background:var(--or)}
+#boilblk.bad span{opacity:.5}#boilsub{font-size:14px;font-weight:400}
 /* main */
 #main{display:grid;grid-template-columns:2fr 1fr;gap:20px;min-height:0;padding:6px 8px}
 .panel{display:flex;flex-direction:column;min-height:0}
@@ -54,6 +56,7 @@ html,body{margin:0;height:100%;background:#000;color:var(--tx);font-family:var(-
  <div id="side">
   <div class="blk pk" style="height:60px"><span id="date"></span></div>
   <div class="blk" id="roomblk"><div>Ambient</div><span id="room">--</span><div id="hum"></div></div>
+  <div class="blk" id="boilblk" style="display:none"><div>Boiler</div><span id="boil">--</span><div id="boilsub"></div></div>
   <div class="blk bl" style="height:50px">Calendar</div>
   <div class="blk pe" style="height:50px">Weather</div>
   <a class="blk" href="/iss.html?from=/" style="height:70px;background:var(--rd);text-decoration:none;flex-direction:column;align-items:flex-end;justify-content:space-between">ISS<small id="issnext" style="font-size:16px"></small></a>
@@ -141,6 +144,10 @@ async function poll(){
     const ps=S.passes&&S.passes[0];
     $("issnext").textContent=ps?"Next "+new Date(ps.start).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"}):"";
     if(S.temp!=null){$("room").textContent=S.temp.toFixed(1)+"°";$("hum").textContent="Humidity "+Math.round(S.hum)+"%";}
+    const bo=S.boiler;$("boilblk").style.display=bo?"flex":"none";
+    if(bo){$("boilblk").classList.toggle("bad",!bo.ok);
+      $("boil").textContent=bo.ok&&bo.temp!=null?bo.temp.toFixed(0)+"°":"--";
+      $("boilsub").textContent=bo.ok?"":(bo.error||"").slice(0,40);}
     const key=JSON.stringify([S.events,S.holidays,S.weather,S.forecast,new Date().toDateString()]);
     drawCalStatus();
     if(key!==lastKey){lastKey=key;drawCal();drawToday();drawWx();}

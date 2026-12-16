@@ -11,7 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json")))
 
 state = {"temp": None, "hum": None, "dist": -1,
-         "weather": None, "forecast": [], "events": [], "calendar": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "updated": 0}
+         "weather": None, "forecast": [], "events": [], "calendar": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "updated": 0, "boiler": None}
 state["home"] = {"lat": CFG["lat"], "lon": CFG["lon"]}
 
 last_seen = time.time()
@@ -35,7 +35,9 @@ def sensor_loop():
     while True:
         try:
             t, h, d = Bridge.call("read_sensors").split(",")
-            state["temp"], state["hum"], state["dist"] = float(t), float(h), int(d)
+            tc = float(t)  # the Modulino Thermo reports Celsius
+            state["temp"] = tc * 9 / 5 + 32 if CFG.get("units", "imperial") == "imperial" else tc
+            state["hum"], state["dist"] = float(h), int(d)
             last_ok = time.time()
             if 0 < state["dist"] < wake_mm:
                 wake()
@@ -55,6 +57,36 @@ def sensor_loop():
 def fetch_json(url):
     with urllib.request.urlopen(url, timeout=15) as r:
         return json.load(r)
+
+
+def boiler_loop():
+    """Polls the ESP32 boiler sensor (esp32/boiler_sensor) at config "boiler_url" for the hot-water
+    pipe temperature. Disabled when boiler_url is empty. One missed poll keeps the last value;
+    after 60 s without a good reading the display shows "--" and the error."""
+    url = CFG.get("boiler_url", "").strip()
+    if not url:
+        return
+    every = CFG.get("boiler_poll_seconds", 10)
+    imperial = CFG.get("units", "imperial") == "imperial"
+    last_good_t = 0
+    state["boiler"] = {"temp": None, "ok": False, "updated": 0, "error": "waiting for sensor"}
+    while True:
+        try:
+            d = fetch_json(url)
+            if not d.get("ok"):
+                raise RuntimeError(d.get("fault") or "sensor not ready")
+            last_good_t = time.time()
+            state["boiler"] = {"temp": d["temp_f"] if imperial else d["temp_c"], "ok": True,
+                               "updated": last_good_t, "error": None}
+        except Exception as e:
+            msg = "%s: %s" % (type(e).__name__, e)
+            b = dict(state["boiler"])
+            b["error"] = msg
+            if time.time() - last_good_t > 60:
+                b["ok"] = False
+            state["boiler"] = b
+            print("boiler error:", msg)
+        time.sleep(every)
 
 
 def weather_loop():
@@ -450,7 +482,7 @@ ui.expose_api("GET", "/api/refresh", refresh_calendar)
 ui.expose_api("GET", "/api/wake", wake)
 
 
-for fn in (sensor_loop, weather_loop, calendar_loop, pass_loop, start_alerts, holiday_loop):
+for fn in (sensor_loop, boiler_loop, weather_loop, calendar_loop, pass_loop, start_alerts, holiday_loop):
     threading.Thread(target=fn, daemon=True).start()
 
 
