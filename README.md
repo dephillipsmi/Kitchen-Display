@@ -9,6 +9,22 @@ This requires the following hardware:
 - Arduino Distance Modulino
 - Touch Screen Display
 - USB Hub with HDMI Output
+- xFL to RP-SMA cable (uFL to RP-SMA won't work)
+- Case (3D Printed)
+- WiFi Antenna
+- Misc cables
+- Misc metric machine screws
+
+## Optional Hardware
+This allows monitoring of another remote temperature.
+- Adafruit ESP32 Feather V2 w.FL Antenna - 8MB Flash + 2 MB PSRAM - STEMMA QT
+- Adafruit MCP9600 thermocouple amplifier
+- Type K Thermocouple
+- xFL to RP-SMA cable (uFL to RP-SMA won't work)
+- WiFi Antenna
+- Case (3D Printed)
+- Misc metric machine bolts
+- USB-C cable and 5V Power wall wart
 
 ## Other Requirements
 OpenWeather API Key
