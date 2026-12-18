@@ -59,7 +59,7 @@ html,body{margin:0;height:100%;background:#000;color:var(--tx);font-family:var(-
 #wxnow{display:flex;align-items:center;gap:12px;font-size:60px;color:var(--pe)}
 #wxnow img{width:80px;height:80px}#wxnow small{display:block;font-size:20px;color:var(--pk)}
 #fc{display:flex;justify-content:space-between;margin-top:6px}
-.fd{text-align:center;font-size:18px;color:var(--pe)}.fd img{width:48px;height:48px;display:block;margin:auto}
+.fd{text-align:center;font-size:18px;color:var(--pe);cursor:pointer;padding:2px 4px;border-radius:10px}.fd:active,#wxnow:active{background:#2a1f33}#wxnow{cursor:pointer}.fd img{width:48px;height:48px;display:block;margin:auto}
 #foot{display:flex;gap:8px}#foot div{height:100%}
 </style></head>
 <body>
@@ -197,6 +197,9 @@ $("grid").addEventListener("click",e=>{
   const c=e.target.closest(".day");if(!c)return;
   const [y,m,d]=c.dataset.d.split("-").map(Number);selectDay(new Date(y,m,d));
 });
+const wxPage=d=>location.href="/weather.html?from=/"+(d?"&date="+d:"");   // detailed weather page
+$("fc").addEventListener("click",e=>{const c=e.target.closest(".fd");if(c)wxPage(c.dataset.d)});
+$("wxnow").addEventListener("click",()=>wxPage(S&&S.forecast&&S.forecast[0]&&S.forecast[0].date));
 $("todaybtn").addEventListener("click",()=>selectDay(null));
 function drawToday(){
   const day=sel||new Date();
@@ -208,7 +211,7 @@ function drawToday(){
 function drawWx(){
   const w=S.weather;if(!w)return;
   $("wxnow").innerHTML=`<img src="${icon(w.icon)}"><div>${Math.round(w.temp)}°<small>${w.desc} · feels ${Math.round(w.feels)}° · wind ${Math.round(w.wind)}</small></div>`;
-  $("fc").innerHTML=S.forecast.map(f=>`<div class="fd">${P(f.date).toLocaleDateString([],{weekday:"short"})}<img src="${icon(f.icon)}">${Math.round(f.hi)}° / ${Math.round(f.lo)}°</div>`).join("");
+  $("fc").innerHTML=S.forecast.map(f=>`<div class="fd" data-d="${f.date}">${P(f.date).toLocaleDateString([],{weekday:"short"})}<img src="${icon(f.icon)}">${Math.round(f.hi)}° / ${Math.round(f.lo)}°</div>`).join("");
 }
 function drawCalStatus(){
   const c=S&&S.calendar,el=$("calstat");

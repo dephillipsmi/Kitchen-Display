@@ -101,15 +101,36 @@ def weather_loop():
                                 "desc": cur["weather"][0]["description"],
                                 "icon": cur["weather"][0]["icon"], "hum": cur["main"]["humidity"],
                                 "wind": cur["wind"]["speed"]}
+            city = fc.get("city") or {}
             days = {}
             for it in fc["list"]:
-                d = datetime.fromtimestamp(it["dt"]).date().isoformat()
-                x = days.setdefault(d, {"date": d, "hi": -999, "lo": 999, "icon": None})
+                t = datetime.fromtimestamp(it["dt"])
+                d = t.date().isoformat()
+                x = days.setdefault(d, {"date": d, "hi": -999, "lo": 999, "icon": None, "hours": []})
                 x["hi"] = max(x["hi"], it["main"]["temp_max"])
                 x["lo"] = min(x["lo"], it["main"]["temp_min"])
                 if "12:00" in it["dt_txt"] or x["icon"] is None:
                     x["icon"] = it["weather"][0]["icon"]
-            state["forecast"] = list(days.values())[:5]
+                x["hours"].append({"time": t.isoformat(timespec="minutes"), "temp": it["main"]["temp"],
+                                   "feels": it["main"]["feels_like"], "icon": it["weather"][0]["icon"],
+                                   "desc": it["weather"][0]["description"], "pop": it.get("pop", 0),
+                                   "wind": it["wind"]["speed"], "gust": it["wind"].get("gust"),
+                                   "hum": it["main"]["humidity"], "clouds": it.get("clouds", {}).get("all"),
+                                   "rain": (it.get("rain") or {}).get("3h", 0),
+                                   "snow": (it.get("snow") or {}).get("3h", 0)})
+            out = list(days.values())[:5]
+            for k, x in enumerate(out):  # day summary for the detail page
+                h = x["hours"]
+                x["pop"] = max(i["pop"] for i in h)
+                x["rain"] = sum(i["rain"] for i in h)
+                x["snow"] = sum(i["snow"] for i in h)
+                x["wind"] = max(i["wind"] for i in h)
+                x["hum"] = sum(i["hum"] for i in h) / len(h)
+                # the forecast feed gives one sunrise/sunset; later days are shifted by whole days
+                x["sunrise"] = city.get("sunrise") and city["sunrise"] + 86400 * k
+                x["sunset"] = city.get("sunset") and city["sunset"] + 86400 * k
+                x["desc"] = max(h, key=lambda i: 1 if "12:00" in i["time"] else 0)["desc"]
+            state["forecast"] = out
         except Exception as e:
             print("weather error:", e)
         time.sleep(600)
