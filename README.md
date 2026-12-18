@@ -26,11 +26,12 @@ Also see Calendar section about links to calendars to be displayed.
 - `assets/satellite.html` - satellite tracker: pick a satellite on the left; map position, ground track, next overhead passes, uplink/downlink frequencies and modes.
 - `python/satellites.py` and `python/satellites.json` - satellite list (from the AMSAT index) and the orbit calculations.
 - `assets/weather.html` - detailed weather for a forecast day.
+- `dev/` - stand-ins for the UNO Q Arduino libraries and `run_dev.bat`, to run everything on a Windows PC (see Running on a Windows PC below). Not used on the UNO Q.
 - `assets/threats.html` - Global alert map (USGS, NASA EONET, GDACS, GDELT event files).
 
 ## Setup
 1. Create an App Lab app and copy these files in (or import this folder): `app.yaml`, `sketch/`, `python/` and `assets/` (the pages). `app.yaml` enables the WebUI brick. In App Lab, add libraries Arduino_Modulino and Arduino_RouterBridge.
-2. Edit `python/config.json`: `calendar_urls` (the Apple shared calendar public `webcal://` link and/or a Google Calendar secret iCal address; see Calendars below), OpenWeather API key.
+2. Copy `python/config_template.json` to `python/config.json` (the real file is git-ignored; the template is what is in source control) and edit it: `calendar_urls` (the Apple shared calendar public `webcal://` link and/or a Google Calendar secret iCal address; see Calendars below), OpenWeather API key.
 3. `pip install -r python/requirements.txt` (icalendar, recurring-ical-events, skyfield, holidays). First run downloads ~17 MB of ephemeris data.
 4. Launch the app, then open `http://localhost:7000` in Chromium kiosk mode: `chromium --kiosk http://localhost:7000`.
 5. Monitor via USB-C hub with video out; touch USB also through the hub.
@@ -96,3 +97,15 @@ An ESP32 reads a type K thermocouple through the Adafruit MCP9600 (I2C) and serv
 - The world map is bundled offline (`assets/world.js`), so no map-tile service or API key is needed. Internet is still needed for weather icons, the Leaflet library, and ISS and alert data.
 - Check the terminal for lines like `gdacs error` or `gdelt error`; those feeds were written from documentation, not tested.
 - The public calendar link is readable by anyone who has it.
+
+## Running on a Windows PC (development, no UNO Q)
+The `dev/` folder holds stand-ins for the three UNO Q-only pieces (`App`, `Bridge`, the `web_ui` brick), so the same `python/main.py` runs on a laptop. Sensors are simulated; the calendar, weather, satellites, alerts and boiler sensor are real.
+
+Requirements: Windows 11 and Python 3.14 installed with the `py` launcher (the default on python.org installers). Packages: `pip install -r python\requirements.txt -r dev\requirements-dev.txt` (the batch file does this on first run if anything is missing). The shim files must be named exactly `dev\arduino\__init__.py`, `dev\arduino\app_utils.py`, `dev\arduino\app_bricks\__init__.py` and `dev\arduino\app_bricks\web_ui.py`; a misspelled name gives an ImportError such as "cannot import name 'WebUI' ... (unknown location)".
+
+1. Copy `python/config_template.json` to `python/config.json` if you haven't, and edit it (calendar links, OpenWeather key).
+2. Double-click `dev\run_dev.bat` (first run installs the Python packages with `py -m pip`). It starts the app and opens http://localhost:7000/. `run_dev.bat nobrowser` skips the browser.
+3. Simulated sensors: room 21.5 C, humidity 41%, someone standing at the display (800 mm). Open `http://localhost:7000/dev/distance?mm=3000` to simulate walking away (the awake flag in `/api/state` turns false after `sleep_after_seconds`), or `?mm=300` to come back. Set `KD_DISTANCE_MM` before starting to change the starting value.
+4. Environment variables: `KD_PORT` (default 7000), `KD_HOST` (default 127.0.0.1; use 0.0.0.0 to open it from a phone or Docker host), `KD_ASSETS`.
+5. The monitor sleep helper `host/screen_control.py` is Linux-only and is not used on a PC. The first run downloads about 17 MB of planetary data and the satellite orbit data into `python/data/`.
+6. Docker or a Linux VM: same steps (`pip install -r python/requirements.txt -r dev/requirements-dev.txt`, `PYTHONPATH=../dev python main.py` from `python/`), with `KD_HOST=0.0.0.0` and port 7000 published.
