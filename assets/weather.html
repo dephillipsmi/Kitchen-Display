@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planetary Conditions</title>
+<link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--or:#ff9900;--pk:#cc99cc;--bl:#9999ff;--sa:#ff9966;--pe:#ffcc99;--rd:#cc6666;--tx:#ffcc99;
+--font:"Antonio","Arial Narrow","Impact",sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:var(--tx);font-family:var(--font);text-transform:uppercase;letter-spacing:.04em}
+.nocur,.nocur *{cursor:none!important}
+#app{display:grid;grid-template-columns:230px 1fr;grid-template-rows:110px 1fr 40px;gap:8px;height:100%;padding:14px}
+#elbow{background:var(--or);border-radius:60px 0 0 0;display:flex;align-items:flex-end;justify-content:flex-end;padding:8px 14px;color:#000;font-size:30px;font-weight:700}
+#title{background:var(--pk);color:#000;font-size:44px;font-weight:700;display:flex;align-items:center;justify-content:space-between;padding:0 24px;border-radius:0 40px 40px 0}
+#side{display:flex;flex-direction:column;gap:8px}
+.blk{background:var(--or);color:#000;font-size:26px;font-weight:700;padding:6px 12px;text-align:right;display:flex;align-items:flex-end;justify-content:flex-end;border:0;font-family:inherit;text-transform:inherit;letter-spacing:inherit;text-decoration:none;cursor:pointer}
+.blk:active{background:var(--pe)}.blk:disabled{background:#3a2e44;color:#6d5a75;cursor:default}
+.blk.big{flex:1;cursor:default}
+#main{display:grid;grid-template-columns:1.1fr 1.4fr;gap:20px;min-height:0;padding:6px 8px}
+.lab{background:var(--bl);color:#000;font-size:26px;font-weight:700;padding:2px 18px;border-radius:0 24px 24px 0;margin-bottom:10px}
+.lab.o{background:var(--or)}
+.col{display:flex;flex-direction:column;min-height:0}
+#hero{display:flex;align-items:center;gap:16px;font-size:92px;color:var(--pe);line-height:1}
+#hero img{width:150px;height:150px}#hero small{display:block;font-size:26px;color:var(--pk);margin-top:6px}
+.row{display:flex;justify-content:space-between;font-size:28px;padding:7px 14px;margin-bottom:6px;border-left:10px solid var(--or);background:#0d0a14}
+.row span:first-child{color:var(--pk)}
+#hours{overflow:auto;min-height:0;flex:1}
+.h{display:grid;grid-template-columns:150px 56px 230px 1fr 90px 120px;align-items:center;gap:10px;font-size:26px;padding:2px 14px;margin-bottom:5px;border-left:10px solid var(--bl);background:#0d0a14}
+.h{white-space:nowrap}.h img{width:50px;height:50px}.h .t{color:var(--pe);font-weight:700}.h .d{color:var(--pk);font-size:22px}
+.h.head{background:none;border-left-color:transparent;font-size:18px;color:var(--pk);padding-bottom:0}
+</style></head>
+<body>
+<div id="app">
+ <div id="elbow">WEATHER</div>
+ <div id="title"><span id="day">--</span><span id="sub" style="font-size:28px"></span></div>
+ <div id="side">
+  <button class="blk" id="prev" style="height:70px">&#9664; Earlier</button>
+  <button class="blk" id="next" style="height:70px;background:var(--pk)">Later &#9654;</button>
+  <a class="blk" id="back" href="/" style="height:70px;background:var(--bl)">Back</a>
+  <div class="blk big" style="background:var(--sa)"></div>
+ </div>
+ <div id="main">
+  <div class="col"><div class="lab o">Day summary</div><div id="hero"></div><div id="sum" style="margin-top:16px"></div></div>
+  <div class="col"><div class="lab">Every 3 hours</div><div id="hours"></div></div>
+ </div>
+ <div style="grid-column:1/3;display:flex;gap:8px"><div style="flex:0 0 230px;background:var(--or);border-radius:0 0 0 40px"></div><div style="flex:1;background:var(--pk)"></div><div style="width:90px;background:var(--bl);border-radius:0 0 40px 0"></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const q=new URLSearchParams(location.search);
+const home=q.get("from")||"/";$("back").href=home;
+const RETURN_MS=90000;                 // back to the main page after this long without a tap; 0 = never
+let timer;function rearm(){clearTimeout(timer);if(RETURN_MS)timer=setTimeout(()=>location.href=home,RETURN_MS)}
+rearm();document.addEventListener("pointerdown",()=>{rearm();fetch("/api/wake").catch(()=>{})});
+const icon=c=>`https://openweathermap.org/img/wn/${c}@2x.png`;
+const P=s=>s.length===10?new Date(s+"T00:00:00"):new Date(s);
+const tm=s=>new Date(s).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+let S=null,date=q.get("date");
+function draw(){
+  const F=(S&&S.forecast)||[];if(!F.length)return;
+  let i=F.findIndex(d=>d.date===date);if(i<0){i=0;date=F[0].date}
+  const d=F[i],imp=true;
+  $("prev").disabled=i===0;$("next").disabled=i===F.length-1;
+  $("day").textContent=P(d.date).toLocaleDateString([],{weekday:"long",month:"long",day:"numeric"});
+  $("sub").textContent=i===0&&P(d.date).toDateString()===new Date().toDateString()?"Today":"";
+  $("hero").innerHTML=`<img src="${icon(d.icon)}"><div>${Math.round(d.hi)}° / ${Math.round(d.lo)}°<small>${d.desc||""}</small></div>`;
+  const r=(a,b)=>`<div class="row"><span>${a}</span><span>${b}</span></div>`;
+  let h=r("Chance of precipitation",Math.round((d.pop||0)*100)+"%");
+  if(d.rain)h+=r("Rain expected",d.rain.toFixed(1)+" mm");
+  if(d.snow)h+=r("Snow expected",d.snow.toFixed(1)+" mm");
+  h+=r("Peak wind",Math.round(d.wind));
+  h+=r("Average humidity",Math.round(d.hum)+"%");
+  if(d.sunrise)h+=r("Sunrise",tm(d.sunrise*1000));
+  if(d.sunset)h+=r("Sunset",tm(d.sunset*1000));
+  $("sum").innerHTML=h;
+  $("hours").innerHTML='<div class="h head"><span>Time</span><span></span><span>Temp</span><span>Sky</span><span>Precip</span><span>Wind</span></div>'+
+    d.hours.map(x=>`<div class="h"><span class="t">${tm(x.time)}</span><img src="${icon(x.icon)}"><span class="t">${Math.round(x.temp)}°&nbsp;<span class="d">feels ${Math.round(x.feels)}°</span></span><span class="d" style="font-size:26px">${x.desc}</span><span>${Math.round((x.pop||0)*100)}%</span><span>${Math.round(x.wind)}${x.gust?" g"+Math.round(x.gust):""}</span></div>`).join("");
+}
+function step(n){const F=S.forecast,i=F.findIndex(d=>d.date===date)+n;if(i>=0&&i<F.length){date=F[i].date;history.replaceState(null,"","?date="+date+"&from="+encodeURIComponent(home));draw()}}
+$("prev").onclick=()=>step(-1);$("next").onclick=()=>step(1);
+async function poll(){try{S=await (await fetch("/api/state")).json();draw()}catch(e){}}
+poll();setInterval(poll,30000);
+</script><script>
+(function(){var t,b=document.documentElement;b.classList.add("nocur");
+document.addEventListener("pointermove",function(e){if(e.pointerType&&e.pointerType!=="mouse")return;
+b.classList.remove("nocur");clearTimeout(t);t=setTimeout(function(){b.classList.add("nocur")},3000)});})();
+</script>
+</body></html>
