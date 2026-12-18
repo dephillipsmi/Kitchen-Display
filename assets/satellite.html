@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Satellite Tracking</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="world.js"></script>
+<style>
+:root{--bg:#10151c;--card:rgba(16,21,28,.88);--text:#eef2f6;--dim:#8fa0b3;--accent:#4fb3ff;--track:#ffb84f;--ocean:#14406a;--land:#4f7f45;--edge:rgba(255,255,255,.28);--font:system-ui,"Segoe UI",sans-serif}
+body.lcars{--ocean:#07122e;--land:#6a5aa0;--edge:rgba(255,204,153,.35);--bg:#000;--card:rgba(0,0,0,.85);--text:#ffcc99;--dim:#cc99cc;--accent:#ff9900;--track:#9999ff;--font:"Antonio","Arial Narrow",Impact,sans-serif;text-transform:uppercase;letter-spacing:.04em}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:var(--font);overflow:hidden}
+.nocur,.nocur *{cursor:none!important}
+#map{position:absolute;inset:0;background:var(--bg)}
+.panel{position:absolute;z-index:500;background:var(--card);border-radius:16px;padding:14px 20px}
+body.lcars .panel{border-radius:0 30px 30px 0;border-left:14px solid var(--accent)}
+.panel h1{margin:0 0 6px;font-size:30px;color:var(--accent);line-height:1.05}
+.panel h2{margin:0 0 6px;font-size:24px;color:var(--accent)}
+#sel{left:20px;top:20px;bottom:20px;width:250px;padding:12px 10px 12px 14px;display:flex;flex-direction:column}
+#sel h2{flex:none}
+#slist{overflow:auto;flex:1;min-height:0;padding-right:6px}
+.sb{display:block;width:100%;text-align:left;font:inherit;font-size:24px;color:#000;background:var(--dim);border:0;border-radius:0 18px 18px 0;padding:6px 12px;margin-bottom:5px;cursor:pointer;text-transform:inherit;letter-spacing:inherit}
+.sb.on{background:var(--accent)}
+.sb:active{filter:brightness(1.3)}
+#info{left:290px;top:20px;width:440px}
+.row{display:flex;justify-content:space-between;gap:16px;font-size:22px;padding:2px 0}
+.row span:first-child{color:var(--dim);white-space:nowrap}
+.sub{font-size:18px;color:var(--dim);margin-bottom:6px}
+#freq{right:20px;top:86px;width:470px;max-height:calc(50% - 60px);overflow:auto}
+#passes{right:20px;bottom:20px;width:470px}
+.fr{border-top:2px solid var(--dim);padding:6px 0;font-size:21px}
+.fr:first-of-type{border-top:0}
+.fr b{color:var(--accent)}
+.fr .u{color:var(--dim)}
+#back{position:absolute;z-index:500;right:20px;top:20px;padding:12px 26px;font-size:24px;background:var(--accent);color:#000;border-radius:14px;text-decoration:none;font-weight:700}
+body.lcars #back{border-radius:0 24px 24px 0}
+#status{left:290px;bottom:20px;font-size:18px;color:var(--dim);padding:8px 16px}
+#next{font-size:30px;color:var(--text);line-height:1.1}
+#next small{display:block;font-size:19px;color:var(--dim);margin-top:2px}
+#next.now{color:var(--accent)}
+.iss{font-size:40px;text-align:center;line-height:40px;filter:drop-shadow(0 0 8px #fff)}
+</style></head>
+<body>
+<div id="map"></div>
+<div class="panel" id="sel"><h2>Satellites</h2><div id="slist"></div></div>
+<div class="panel" id="info"><h1 id="sname">--</h1><div class="sub" id="ssub"></div>
+ <div class="row"><span>Latitude</span><span id="lat">--</span></div>
+ <div class="row"><span>Longitude</span><span id="lon">--</span></div>
+ <div class="row"><span>Altitude</span><span id="alt">--</span></div>
+ <div class="row"><span>Speed</span><span id="vel">--</span></div>
+ <div class="row"><span>From here</span><span id="look">--</span></div>
+</div>
+<div class="panel" id="freq"><h2>Frequencies &amp; modes</h2><div id="flist">--</div></div>
+<div class="panel" id="passes"><h2>Next overhead pass</h2><div id="next">Calculating...</div><div id="plist" style="font-size:19px;margin-top:8px"></div></div>
+<a id="back" href="/">Back</a>
+<div class="panel" id="status">Connecting...</div>
+<script>
+const $=id=>document.getElementById(id);
+const q=new URLSearchParams(location.search);
+const home=q.get("from")||"/";
+{document.body.classList.add("lcars");
+  const l=document.createElement("link");l.rel="stylesheet";l.href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;700&display=swap";document.head.appendChild(l);}
+$("back").href=home;
+const map=L.map("map",{zoomControl:false,worldCopyJump:true,minZoom:2,maxZoom:6}).setView([15,0],2);
+
+// Offline world map (no tile service, no API key)
+const shift=(c,dx)=>typeof c[0]==="number"?[c[0]+dx,c[1]]:c.map(x=>shift(x,dx));
+const cv=n=>getComputedStyle(document.body).getPropertyValue(n).trim();
+// Land colors: polar ice, desert, and green by latitude band
+const DESERT=new Set("DZA LBY EGY SAU MRT MLI NER TCD SDN NAM BWA IRQ OMN YEM ARE KWT QAT JOR SYR IRN PAK AFG TKM UZB MNG ESH SOM ERI DJI".split(" "));
+const ICE=new Set(["GRL","ATA","ISL","SJM"]);
+const isLcars=document.body.classList.contains("lcars");
+const PAL=isLcars
+  ?{ice:"#e6dcf5",desert:"#c98a4b",tropic:"#7a6ab8",temperate:"#6a5aa0",boreal:"#5a4d90",aus:"#d9a066"}
+  :{ice:"#eef3f6",desert:"#cdb06f",tropic:"#3f8a4a",temperate:"#6f9a4f",boreal:"#4d7a5c",aus:"#c9955a"};
+const latRange=(c,r=[90,-90])=>{if(typeof c[0]==="number"){r[0]=Math.min(r[0],c[1]);r[1]=Math.max(r[1],c[1]);}else c.forEach(x=>latRange(x,r));return r;};
+function landStyle(f){
+  const id=f.id,lat=(()=>{const r=latRange(f.geometry.coordinates);return(r[0]+r[1])/2;})();
+  let fill=PAL.temperate;
+  if(ICE.has(id))fill=PAL.ice;
+  else if(id==="AUS")fill=PAL.aus;
+  else if(DESERT.has(id))fill=PAL.desert;
+  else if(Math.abs(lat)<23)fill=PAL.tropic;
+  else if(Math.abs(lat)>52)fill=PAL.boreal;
+  return{color:cv("--edge"),weight:.8,fillColor:fill,fillOpacity:1};
+}
+document.getElementById("map").style.background=cv("--ocean");
+[-360,0,360].forEach(dx=>L.geoJSON({type:"FeatureCollection",features:WORLD.features.map(f=>({type:"Feature",id:f.id,properties:{},geometry:{type:f.geometry.type,coordinates:shift(f.geometry.coordinates,dx)}}))},
+  {interactive:false,style:landStyle}).addTo(map));
+map.attributionControl.addAttribution("Map data: Natural Earth via johan/world.geo.json");
+
+const css=cv;
+const marker=L.marker([0,0],{icon:L.divIcon({className:"iss",html:"🛰️",iconSize:[40,40]}),interactive:false}).addTo(map);
+const foot=L.circle([0,0],{radius:2e6,color:"#fff",weight:1,fillOpacity:.08,interactive:false}).addTo(map);
+const trackLine=L.polyline([],{color:css("--track"),weight:2,dashArray:"6 6",interactive:false}).addTo(map);
+L.circleMarker([42.808383,-84.143206],{radius:6,color:"#fff",fillColor:css("--accent"),fillOpacity:1,interactive:false}).addTo(map);
+
+async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json();}
+const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const fmt=d=>d.toLocaleString([],{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+const tm=d=>d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+let sats=[],cur=null,first=true,passList=[],tleAge=null;
+
+function drawList(){
+  $("slist").innerHTML=sats.map(s=>`<button class="sb${s.id===cur?" on":""}" data-id="${s.id}">${esc(s.name)}</button>`).join("");
+}
+$("slist").addEventListener("click",e=>{const b=e.target.closest(".sb");if(b)select(b.dataset.id);});
+function drawFreq(s){
+  $("flist").innerHTML=s.entries.map(e=>`<div class="fr"><b>${esc(e.mode||"")}</b>${e.callsign?" · "+esc(e.callsign):""}<br>
+    <span class="u">Uplink</span> ${e.uplink?esc(e.uplink)+" MHz":"none"}<br>
+    <span class="u">Downlink</span> ${e.downlink?esc(e.downlink)+" MHz":"none"}${e.beacon?`<br><span class="u">Beacon</span> ${esc(e.beacon)} MHz`:""}</div>`).join("");
+}
+function select(id){
+  const s=sats.find(x=>x.id===id)||sats[0];if(!s)return;
+  cur=s.id;first=true;passList=[];
+  history.replaceState(null,"","?sat="+cur+"&from="+encodeURIComponent(home));
+  try{localStorage.setItem("sat",cur)}catch(e){}
+  $("sname").textContent=s.name;
+  $("ssub").textContent="NORAD "+s.norad+(s.also.length?" · also "+s.also.join(", "):"");
+  drawFreq(s);drawList();
+  ["lat","lon","alt","vel","look"].forEach(k=>$(k).textContent="--");
+  $("next").textContent="Calculating...";$("next").className="";$("plist").innerHTML="";
+  trackLine.setLatLngs([]);poll();
+  const b=document.querySelector(".sb.on");if(b)b.scrollIntoView({block:"nearest"});
+}
+async function poll(){
+  const id=cur;if(!id)return;
+  try{
+    const d=await getJSON("/api/sat/"+id);
+    if(id!==cur)return;                       // selection changed while waiting
+    if(d.error&&d.lat===undefined){$("status").textContent=d.error;return;}
+    const p=[d.lat,d.lon];
+    marker.setLatLng(p);foot.setLatLng(p);foot.setRadius(d.footprint_km*500);
+    $("lat").textContent=d.lat.toFixed(2)+"°";$("lon").textContent=d.lon.toFixed(2)+"°";
+    $("alt").textContent=Math.round(d.alt_km).toLocaleString()+" km";
+    $("vel").textContent=Math.round(d.speed_kmh).toLocaleString()+" km/h";
+    $("look").textContent=d.above?`Az ${Math.round(d.az)}° ${d.dir} · El ${Math.round(d.el)}°`:`Below horizon (${Math.round(d.el)}°)`;
+    $("look").style.color=d.above?"var(--accent)":"";
+    const segs=[];let c=[];
+    d.track.forEach((q,i)=>{if(i&&Math.abs(q[1]-d.track[i-1][1])>180){segs.push(c);c=[];}c.push(q);});
+    segs.push(c);trackLine.setLatLngs(segs);
+    passList=d.passes||[];drawPasses();
+    tleAge=d.tle_age_hours;
+    $("status").textContent="Live · updated "+new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit",second:"2-digit"})+
+      (d.tle_epoch_days>14?" · orbital data "+Math.round(d.tle_epoch_days)+" days old":"");
+    if(first){first=false;map.panTo([Math.max(-40,Math.min(60,p[0])),p[1]],{animate:false});}
+  }catch(e){$("status").textContent="No data (check internet)";}
+}
+function drawPasses(){
+  const now=Date.now(),L=passList.filter(x=>new Date(x.end)>now);
+  const n=$("next");
+  if(!L.length){n.className="";n.textContent="None in the next 4 days";$("plist").innerHTML="";return;}
+  const p=L[0],a=new Date(p.start),b=new Date(p.end),live=a<=now;
+  const mins=Math.max(0,Math.round((a-now)/60000));
+  const when=live?"Overhead now":"In "+(mins>=60?Math.floor(mins/60)+" h "+mins%60+" min":mins+" min");
+  n.className=live?"now":"";
+  n.innerHTML=`${when} · ${fmt(a)}<small>${Math.round((b-a)/60000)} min · max ${p.max_el}° · ${p.from} → ${p.to}</small>`;
+  $("plist").innerHTML=L.slice(1,5).map(x=>`<div style="padding:2px 0">${fmt(new Date(x.start))} <span style="color:var(--dim)">· ${Math.round((new Date(x.end)-new Date(x.start))/60000)} min · max ${x.max_el}° · ${x.from} → ${x.to}</span></div>`).join("");
+}
+async function init(){
+  try{
+    const d=await getJSON("/api/satellites");sats=d.satellites;
+    let want=q.get("sat");try{want=want||localStorage.getItem("sat")}catch(e){}
+    select(want||"iss");
+  }catch(e){$("status").textContent="No data";setTimeout(init,5000);}
+}
+init();
+setInterval(poll,3000);setInterval(drawPasses,1000);
+document.addEventListener("pointerdown",()=>fetch("/api/wake").catch(()=>{}));
+</script>
+<script>
+/* Hide the mouse pointer on the touch kiosk, but show it while a real mouse is moving (for testing). */
+(function(){var t,b=document.documentElement;b.classList.add("nocur");
+document.addEventListener("pointermove",function(e){if(e.pointerType&&e.pointerType!=="mouse")return;
+b.classList.remove("nocur");clearTimeout(t);t=setTimeout(function(){b.classList.add("nocur")},3000)});})();
+</script>
+</body></html>

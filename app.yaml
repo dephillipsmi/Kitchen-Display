@@ -1,7 +1,5 @@
-name: kitchen-display
-description: ""
-ports:
-- 8080
+name: Kitchen Display
+description: Kitchen reminder display - calendar, weather, room temperature, satellite tracker (ISS and amateur-radio satellites) and global alerts.
+icon: 🗓️
 bricks:
-- arduino:web_ui: {}
-icon: 😀
+  - arduino:web_ui: {}

@@ -72,7 +72,7 @@ html,body{margin:0;height:100%;background:#000;color:var(--tx);font-family:var(-
   <div class="blk" id="boilblk" style="display:none"><div>Boiler</div><span id="boil">--</span><div id="boilsub"></div></div>
   <div class="blk bl" style="height:50px">Calendar</div>
   <div class="blk pe" style="height:50px">Weather</div>
-  <a class="blk" href="/iss.html?from=/" style="height:70px;background:var(--rd);text-decoration:none;flex-direction:column;align-items:flex-end;justify-content:space-between">ISS<small id="issnext" style="font-size:16px"></small></a>
+  <a class="blk" href="/satellite.html?from=/" style="height:96px;background:var(--rd);text-decoration:none;flex-direction:column;align-items:flex-end;justify-content:space-between">Satellite Tracking<small id="issnext" style="font-size:15px;font-weight:400;line-height:1.15"></small></a>
   <a class="blk" href="/threats.html?from=/" style="height:50px;background:var(--pk);text-decoration:none">Global Alerts</a>
   <div class="blk big sa"></div>
  </div>
@@ -226,7 +226,7 @@ async function poll(){
   try{
     S=await (await fetch("/api/state")).json();
     const ps=S.passes&&S.passes[0];
-    $("issnext").textContent=ps?"Next "+new Date(ps.start).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"}):"";
+    $("issnext").innerHTML=ps?"ISS next visible pass<br>"+new Date(ps.start).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"}):"";
     if(S.temp!=null){$("room").textContent=S.temp.toFixed(1)+"°";$("hum").textContent="Humidity "+Math.round(S.hum)+"%";}
     const bo=S.boiler;$("boilblk").style.display=bo?"flex":"none";
     if(bo){$("boilblk").classList.toggle("bad",!bo.ok);

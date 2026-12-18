@@ -504,7 +504,19 @@ def holiday_loop():
         time.sleep(86400)
 
 
-# WebUI brick: serves the pages in ../assets (index.html, lcars.html, iss.html, threats.html)
+# Satellite tracking (satellites.py): amateur-radio satellites from satellites.json, TLEs from CelesTrak.
+import satellites
+sat_tracker = satellites.Tracker(os.path.join(HERE, "data"), CFG["lat"], CFG["lon"], sf_loader.timescale(),
+                                 min_el=CFG.get("sat_min_elevation", 10))
+
+
+def sat_handler(sid):
+    def handler():
+        return sat_tracker.info(sid)
+    return handler
+
+
+# WebUI brick: serves the pages in ../assets (index.html, lcars.html, satellite.html, weather.html, threats.html)
 # on port 7000 and exposes the JSON the pages poll.
 ui = WebUI()
 ui.expose_api("GET", "/api/state", lambda: state)
@@ -517,9 +529,13 @@ def refresh_calendar():
 
 ui.expose_api("GET", "/api/refresh", refresh_calendar)
 ui.expose_api("GET", "/api/wake", wake)
+ui.expose_api("GET", "/api/satellites", sat_tracker.catalog_json)
+for _e in sat_tracker.catalog:
+    ui.expose_api("GET", "/api/sat/" + _e["id"], sat_handler(_e["id"]))
 
 
-for fn in (sensor_loop, boiler_loop, weather_loop, calendar_loop, pass_loop, start_alerts, holiday_loop):
+for fn in (sensor_loop, boiler_loop, weather_loop, calendar_loop, pass_loop, start_alerts, holiday_loop,
+           sat_tracker.tle_loop):
     threading.Thread(target=fn, daemon=True).start()
 
 

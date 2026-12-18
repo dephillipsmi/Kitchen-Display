@@ -1,0 +1,1120 @@
+{
+ "source": "https://raw.githubusercontent.com/palewire/amateur-satellite-database/main/data/amsat-active-frequencies.json",
+ "built": "2026-10-29 (AMSAT data commit of 2026-10-29)",
+ "satellites": [
+  {
+   "id": "iss",
+   "name": "ISS",
+   "norad": 25544,
+   "entries": [
+    {
+     "uplink": null,
+     "downlink": "145.800",
+     "beacon": null,
+     "mode": "SSTV",
+     "callsign": null
+    },
+    {
+     "uplink": "145.825",
+     "downlink": "145.825",
+     "beacon": null,
+     "mode": "1k2 AFSK",
+     "callsign": "RS0ISS ARISS"
+    },
+    {
+     "uplink": "437.825",
+     "downlink": "437.825",
+     "beacon": null,
+     "mode": "1k2 AFSK APRS",
+     "callsign": "RS0ISS NA1SS"
+    },
+    {
+     "uplink": "145.990",
+     "downlink": "437.800",
+     "beacon": null,
+     "mode": "9k6 GFSK FM",
+     "callsign": null
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "ao-123",
+   "name": "AO-123",
+   "norad": 61781,
+   "entries": [
+    {
+     "uplink": "145.875",
+     "downlink": "435.400/436.210/10460.000",
+     "beacon": null,
+     "mode": "9k6BPSK* QSPK FM* SSDV*",
+     "callsign": "RS64S BJ2CR"
+    }
+   ],
+   "also": [
+    "ASRTU-1"
+   ]
+  },
+  {
+   "id": "ao-7",
+   "name": "AO-7",
+   "norad": 7530,
+   "entries": [
+    {
+     "uplink": "145.850-145.950",
+     "downlink": "29.400- 29.500",
+     "beacon": "29.502",
+     "mode": "A",
+     "callsign": null
+    },
+    {
+     "uplink": "432.125-432.175",
+     "downlink": "145.975-145.925",
+     "beacon": "145.970",
+     "mode": "B C",
+     "callsign": null
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "ao-73",
+   "name": "AO-73",
+   "norad": 39444,
+   "entries": [
+    {
+     "uplink": "435.130-435.150",
+     "downlink": "145.970-145.950",
+     "beacon": "145.935",
+     "mode": "1k2 BPSK SSB",
+     "callsign": null
+    }
+   ],
+   "also": [
+    "FUNcube-1"
+   ]
+  },
+  {
+   "id": "ao-91",
+   "name": "AO-91",
+   "norad": 43017,
+   "entries": [
+    {
+     "uplink": "435.250",
+     "downlink": "145.960",
+     "beacon": "145.960",
+     "mode": "FM* CTCSS 67.0/200 DUV",
+     "callsign": null
+    }
+   ],
+   "also": [
+    "Fox-1B",
+    "RadFxSat"
+   ]
+  },
+  {
+   "id": "asrtu-1",
+   "name": "ASRTU-1",
+   "norad": 61781,
+   "entries": [
+    {
+     "uplink": "145.850*/145.875",
+     "downlink": "435.400*/436.210/10460.000",
+     "beacon": null,
+     "mode": "9k6BPSK* QSPK FM* SSDV*",
+     "callsign": "RS64S BJ2CR"
+    }
+   ],
+   "also": [
+    "AO-123"
+   ]
+  },
+  {
+   "id": "birds-x",
+   "name": "BIRDS-X",
+   "norad": 65729,
+   "entries": [
+    {
+     "uplink": "145.825/435.375",
+     "downlink": "437.375",
+     "beacon": "437.375",
+     "mode": "4k8 GMSK APRS CW*",
+     "callsign": "JG6YOW"
+    }
+   ],
+   "also": [
+    "Dragonfly"
+   ]
+  },
+  {
+   "id": "bsusat-2",
+   "name": "BSUSat-2",
+   "norad": 57175,
+   "entries": [
+    {
+     "uplink": "436.200",
+     "downlink": "436.990",
+     "beacon": null,
+     "mode": "4k8/9k6* GMSK",
+     "callsign": "EU11S"
+    }
+   ],
+   "also": [
+    "CubeBel-2"
+   ]
+  },
+  {
+   "id": "cas-3h",
+   "name": "CAS-3H",
+   "norad": 40908,
+   "entries": [
+    {
+     "uplink": "145.825/145.875",
+     "downlink": "144.390/437.225*",
+     "beacon": "437.200",
+     "mode": "1k2/4k8*/9k6 FSK APRS FM",
+     "callsign": "BJ1SI"
+    }
+   ],
+   "also": [
+    "LilacSat-2"
+   ]
+  },
+  {
+   "id": "cubebel-2",
+   "name": "CubeBel-2",
+   "norad": 57175,
+   "entries": [
+    {
+     "uplink": "436.200",
+     "downlink": "436.990",
+     "beacon": null,
+     "mode": "4k8/9k6* GMSK",
+     "callsign": "EU11S"
+    }
+   ],
+   "also": [
+    "BSUSat-2"
+   ]
+  },
+  {
+   "id": "d-star-one-isat",
+   "name": "D-Star ONE iSat",
+   "norad": 43879,
+   "entries": [
+    {
+     "uplink": "437.325",
+     "downlink": "435.525/435.700*",
+     "beacon": null,
+     "mode": "4k8*/9k6 GMSK",
+     "callsign": "DP2GOS"
+    }
+   ],
+   "also": [
+    "iSat"
+   ]
+  },
+  {
+   "id": "d-star-one-sparrow",
+   "name": "D-Star ONE Sparrow",
+   "norad": 43881,
+   "entries": [
+    {
+     "uplink": "437.325",
+     "downlink": "435.525/435.700*",
+     "beacon": null,
+     "mode": "4k8*/9k6 GMSK",
+     "callsign": "DP1GOS"
+    }
+   ],
+   "also": [
+    "Sparrow"
+   ]
+  },
+  {
+   "id": "diwata-2",
+   "name": "Diwata-2",
+   "norad": 43678,
+   "entries": [
+    {
+     "uplink": "437.500",
+     "downlink": "145.900",
+     "beacon": "145.900",
+     "mode": "FM* CW",
+     "callsign": "D1W2PH"
+    }
+   ],
+   "also": [
+    "PO-101"
+   ]
+  },
+  {
+   "id": "dosaaf-85",
+   "name": "DOSAAF-85",
+   "norad": 44909,
+   "entries": [
+    {
+     "uplink": "145.935-145.995",
+     "downlink": "435.670-435.610",
+     "beacon": "435.605",
+     "mode": "SSB CW*",
+     "callsign": "RS44"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "dragonfly",
+   "name": "Dragonfly",
+   "norad": 65729,
+   "entries": [
+    {
+     "uplink": "145.825/435.375",
+     "downlink": "437.375",
+     "beacon": "437.375",
+     "mode": "4k8 GMSK APRS CW*",
+     "callsign": "JG6YOW"
+    }
+   ],
+   "also": [
+    "BIRDS-X"
+   ]
+  },
+  {
+   "id": "duchifat-1",
+   "name": "Duchifat-1",
+   "norad": 40021,
+   "entries": [
+    {
+     "uplink": "435.220",
+     "downlink": "145.825/145.980",
+     "beacon": "145.980",
+     "mode": "1k2 BPSK CW",
+     "callsign": "4X4HSL"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "fo-118",
+   "name": "FO-118",
+   "norad": 54684,
+   "entries": [
+    {
+     "uplink": "145.820",
+     "downlink": "435.540",
+     "beacon": null,
+     "mode": "VHF/UHF SSB",
+     "callsign": null
+    },
+    {
+     "uplink": "145.925",
+     "downlink": "435.600",
+     "beacon": null,
+     "mode": "VHF/UHF FM",
+     "callsign": null
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "fo-29",
+   "name": "FO-29",
+   "norad": 24278,
+   "entries": [
+    {
+     "uplink": "145.900-146.000",
+     "downlink": "435.900-435.800",
+     "beacon": "435.795",
+     "mode": "SSB* CW",
+     "callsign": null
+    }
+   ],
+   "also": [
+    "JAS-2"
+   ]
+  },
+  {
+   "id": "fo-99",
+   "name": "FO-99",
+   "norad": 43937,
+   "entries": [
+    {
+     "uplink": "145.900-145.930",
+     "downlink": "435.910-435.880",
+     "beacon": "435.900/437.075*",
+     "mode": "9k6/38k4FSK pi/4QPSK CW*",
+     "callsign": "JS1YAV"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "fox-1b",
+   "name": "Fox-1B",
+   "norad": 43017,
+   "entries": [
+    {
+     "uplink": "435.250",
+     "downlink": "145.960",
+     "beacon": "145.960",
+     "mode": "FM* CTCSS 67.0/200 DUV",
+     "callsign": null
+    }
+   ],
+   "also": [
+    "AO-91",
+    "RadFxSat"
+   ]
+  },
+  {
+   "id": "funcube-1",
+   "name": "FUNcube-1",
+   "norad": 39444,
+   "entries": [
+    {
+     "uplink": "435.130-435.150",
+     "downlink": "145.970-145.950",
+     "beacon": "145.935",
+     "mode": "1k2 BPSK SSB",
+     "callsign": null
+    }
+   ],
+   "also": [
+    "AO-73"
+   ]
+  },
+  {
+   "id": "gemini-pollux",
+   "name": "Gemini-Pollux",
+   "norad": 69000,
+   "entries": [
+    {
+     "uplink": "145.900",
+     "downlink": "437.200",
+     "beacon": null,
+     "mode": "1k2*/9k6_BPSK FM",
+     "callsign": null
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "go-32",
+   "name": "GO-32",
+   "norad": 25397,
+   "entries": [
+    {
+     "uplink": "145.850/145.930",
+     "downlink": "435.225*/435.325",
+     "beacon": null,
+     "mode": "9k6 FSK",
+     "callsign": "4XTECH-11 12"
+    }
+   ],
+   "also": [
+    "TechSat-1B"
+   ]
+  },
+  {
+   "id": "ha-1",
+   "name": "HA-1",
+   "norad": 43156,
+   "entries": [
+    {
+     "uplink": "145.930",
+     "downlink": "436.950",
+     "beacon": "437.350/437.644*",
+     "mode": "FM 9k6 BPSK",
+     "callsign": "BI4ST"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "hades-sa",
+   "name": "HADES-SA",
+   "norad": 68446,
+   "entries": [
+    {
+     "uplink": "145.875",
+     "downlink": "436.875",
+     "beacon": null,
+     "mode": "200/800*/1600_FSK SSDV",
+     "callsign": null
+    }
+   ],
+   "also": [
+    "SO-127"
+   ]
+  },
+  {
+   "id": "hirogari",
+   "name": "Hirogari",
+   "norad": 47930,
+   "entries": [
+    {
+     "uplink": "436.500",
+     "downlink": "145.900",
+     "beacon": "145.900",
+     "mode": "1k2AFSK/9k6/13k6GMSK CW",
+     "callsign": "JL3ZKS"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "ho-113",
+   "name": "HO-113",
+   "norad": 50466,
+   "entries": [
+    {
+     "uplink": "145.985",
+     "downlink": "435.725",
+     "beacon": null,
+     "mode": "4k8*GMSK image data",
+     "callsign": "CAS9"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "io-117",
+   "name": "IO-117",
+   "norad": 53106,
+   "entries": [
+    {
+     "uplink": "435.310",
+     "downlink": "435.310",
+     "beacon": null,
+     "mode": "0k3/1k2*/2k4FSK",
+     "callsign": null
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "io-86",
+   "name": "IO-86",
+   "norad": 40931,
+   "entries": [
+    {
+     "uplink": "145.825/145.880",
+     "downlink": "145.825/435.880",
+     "beacon": "145.825",
+     "mode": "1k2AFSK FM SSDV CW",
+     "callsign": "YBSAT/YBOX"
+    }
+   ],
+   "also": [
+    "LAPAN-A2",
+    "ORARI"
+   ]
+  },
+  {
+   "id": "isat",
+   "name": "iSat",
+   "norad": 43879,
+   "entries": [
+    {
+     "uplink": "437.325",
+     "downlink": "435.525/435.700*",
+     "beacon": null,
+     "mode": "4k8*/9k6 GMSK",
+     "callsign": "DP2GOS"
+    }
+   ],
+   "also": [
+    "D-Star ONE iSat"
+   ]
+  },
+  {
+   "id": "jas-2",
+   "name": "JAS-2",
+   "norad": 24278,
+   "entries": [
+    {
+     "uplink": "145.900-146.000",
+     "downlink": "435.900-435.800",
+     "beacon": "435.795",
+     "mode": "SSB* CW",
+     "callsign": null
+    }
+   ],
+   "also": [
+    "FO-29"
+   ]
+  },
+  {
+   "id": "kostka",
+   "name": "KOSTKA",
+   "norad": 69935,
+   "entries": [
+    {
+     "uplink": "436.870",
+     "downlink": "436.870",
+     "beacon": "436.870",
+     "mode": "9k6*GFSK SSDV CW",
+     "callsign": "OK0KST"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "lapan-a2",
+   "name": "LAPAN-A2",
+   "norad": 40931,
+   "entries": [
+    {
+     "uplink": "145.825/145.880",
+     "downlink": "145.825/435.880",
+     "beacon": "145.825",
+     "mode": "1k2AFSK FM SSDV CW",
+     "callsign": "YBSAT/YBOX"
+    }
+   ],
+   "also": [
+    "IO-86",
+    "ORARI"
+   ]
+  },
+  {
+   "id": "lilacsat-2",
+   "name": "LilacSat-2",
+   "norad": 40908,
+   "entries": [
+    {
+     "uplink": "145.825/145.875",
+     "downlink": "144.390/437.225*",
+     "beacon": "437.200",
+     "mode": "1k2/4k8*/9k6 FSK APRS FM",
+     "callsign": "BJ1SI"
+    }
+   ],
+   "also": [
+    "CAS-3H"
+   ]
+  },
+  {
+   "id": "lo-90",
+   "name": "LO-90",
+   "norad": 42725,
+   "entries": [
+    {
+     "uplink": "145.985",
+     "downlink": "436.510",
+     "beacon": null,
+     "mode": "9k6 BPSK FM",
+     "callsign": "ON02CN"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "marina",
+   "name": "Marina",
+   "norad": 69920,
+   "entries": [
+    {
+     "uplink": "436.680",
+     "downlink": "145.925*/436.680",
+     "beacon": "436.680",
+     "mode": "9k6*GFSK SSDV CW",
+     "callsign": "OM9MAR"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "mesat-1",
+   "name": "MESAT-1",
+   "norad": 60209,
+   "entries": [
+    {
+     "uplink": "145.910-145.940",
+     "downlink": "435.810-435.840",
+     "beacon": "435.800",
+     "mode": "1k2 BPSK SSB",
+     "callsign": null
+    }
+   ],
+   "also": [
+    "MO-122"
+   ]
+  },
+  {
+   "id": "mo-112",
+   "name": "MO-112",
+   "norad": 48868,
+   "entries": [
+    {
+     "uplink": "145.9875",
+     "downlink": "436.925",
+     "beacon": null,
+     "mode": "9k6 GMSK",
+     "callsign": "3B8MIR"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "mo-122",
+   "name": "MO-122",
+   "norad": 60209,
+   "entries": [
+    {
+     "uplink": "145.910-145.940",
+     "downlink": "435.810-435.840",
+     "beacon": "435.800",
+     "mode": "1k2 BPSK SSB",
+     "callsign": null
+    }
+   ],
+   "also": [
+    "MESAT-1"
+   ]
+  },
+  {
+   "id": "orari",
+   "name": "ORARI",
+   "norad": 40931,
+   "entries": [
+    {
+     "uplink": "145.825/145.880",
+     "downlink": "145.825/435.880",
+     "beacon": "145.825",
+     "mode": "1k2AFSK FM SSDV CW",
+     "callsign": "YBSAT/YBOX"
+    }
+   ],
+   "also": [
+    "IO-86",
+    "LAPAN-A2"
+   ]
+  },
+  {
+   "id": "pcsat-1",
+   "name": "PCSAT-1",
+   "norad": 26931,
+   "entries": [
+    {
+     "uplink": "145.827",
+     "downlink": "145.827",
+     "beacon": null,
+     "mode": "1k2 AFSK",
+     "callsign": "(A) W3ADO-1"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "picsat",
+   "name": "PicSat",
+   "norad": 43132,
+   "entries": [
+    {
+     "uplink": "145.910",
+     "downlink": "435.525",
+     "beacon": null,
+     "mode": "1k2*/9k6 BPSK FM",
+     "callsign": "PICSAT"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "po-101",
+   "name": "PO-101",
+   "norad": 43678,
+   "entries": [
+    {
+     "uplink": "437.500",
+     "downlink": "145.900",
+     "beacon": "145.900",
+     "mode": "FM* CW",
+     "callsign": "D1W2PH"
+    }
+   ],
+   "also": [
+    "Diwata-2"
+   ]
+  },
+  {
+   "id": "qmr-kwt-2",
+   "name": "QMR-KWT-2",
+   "norad": 67291,
+   "entries": [
+    {
+     "uplink": "145.920",
+     "downlink": "436.950",
+     "beacon": null,
+     "mode": "2k4*GMSK_USP SSTV FM",
+     "callsign": "RS95S"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "radfxsat",
+   "name": "RadFxSat",
+   "norad": 43017,
+   "entries": [
+    {
+     "uplink": "435.250",
+     "downlink": "145.960",
+     "beacon": "145.960",
+     "mode": "FM* CTCSS 67.0/200bps DUV",
+     "callsign": null
+    }
+   ],
+   "also": [
+    "AO-91",
+    "Fox-1B"
+   ]
+  },
+  {
+   "id": "saudisat-1c",
+   "name": "SaudiSat-1C",
+   "norad": 27607,
+   "entries": [
+    {
+     "uplink": "145.850",
+     "downlink": "436.795",
+     "beacon": null,
+     "mode": "FM",
+     "callsign": null
+    }
+   ],
+   "also": [
+    "SO-50"
+   ]
+  },
+  {
+   "id": "so-127",
+   "name": "SO-127",
+   "norad": 68446,
+   "entries": [
+    {
+     "uplink": "145.875",
+     "downlink": "436.875",
+     "beacon": null,
+     "mode": "200/800*/1600_FSK SSDV",
+     "callsign": null
+    }
+   ],
+   "also": [
+    "HADES-SA"
+   ]
+  },
+  {
+   "id": "so-50",
+   "name": "SO-50",
+   "norad": 27607,
+   "entries": [
+    {
+     "uplink": "145.850",
+     "downlink": "436.795",
+     "beacon": null,
+     "mode": "FM",
+     "callsign": null
+    }
+   ],
+   "also": [
+    "SaudiSat-1C"
+   ]
+  },
+  {
+   "id": "sonate-2",
+   "name": "SONATE-2",
+   "norad": 59112,
+   "entries": [
+    {
+     "uplink": "145.825",
+     "downlink": "145.880/437.025*",
+     "beacon": "145.840",
+     "mode": "1k2AFSK/9k6*GMSK APRS SSTV CW",
+     "callsign": null
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "sparrow",
+   "name": "Sparrow",
+   "norad": 43881,
+   "entries": [
+    {
+     "uplink": "437.325",
+     "downlink": "435.525/435.700*",
+     "beacon": null,
+     "mode": "4k8*/9k6 GMSK",
+     "callsign": "DP1GOS"
+    }
+   ],
+   "also": [
+    "D-Star ONE Sparrow"
+   ]
+  },
+  {
+   "id": "techsat-1b",
+   "name": "TechSat-1B",
+   "norad": 25397,
+   "entries": [
+    {
+     "uplink": "145.850/145.930",
+     "downlink": "435.225*/435.325",
+     "beacon": null,
+     "mode": "9k6 FSK",
+     "callsign": "4XTECH-11 12"
+    }
+   ],
+   "also": [
+    "GO-32"
+   ]
+  },
+  {
+   "id": "ten-koh2",
+   "name": "Ten-Koh2",
+   "norad": 68261,
+   "entries": [
+    {
+     "uplink": "145.895-145.935",
+     "downlink": "435.875-435.915/435.895",
+     "beacon": "435.860",
+     "mode": "4k8-38k4_GMSK SSB CW*",
+     "callsign": "JS1YKI"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "tevel2-1",
+   "name": "TEVEL2-1",
+   "norad": 63217,
+   "entries": [
+    {
+     "uplink": "145.970",
+     "downlink": "436.400",
+     "beacon": null,
+     "mode": "9k6 BPSK FM",
+     "callsign": "TVL2-1-1"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "tevel2-2",
+   "name": "TEVEL2-2",
+   "norad": 63219,
+   "entries": [
+    {
+     "uplink": "145.970",
+     "downlink": "436.400",
+     "beacon": null,
+     "mode": "9k6 BPSK FM",
+     "callsign": "TVL2-2-1"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "tevel2-3",
+   "name": "TEVEL2-3",
+   "norad": 63218,
+   "entries": [
+    {
+     "uplink": "145.970",
+     "downlink": "436.400",
+     "beacon": null,
+     "mode": "9k6 BPSK FM",
+     "callsign": "TVL2-3-1"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "tevel2-4",
+   "name": "TEVEL2-4",
+   "norad": 63213,
+   "entries": [
+    {
+     "uplink": "145.970",
+     "downlink": "436.400",
+     "beacon": null,
+     "mode": "9k6 BPSK FM",
+     "callsign": "TVL2-4-1"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "tevel2-5",
+   "name": "TEVEL2-5",
+   "norad": 63214,
+   "entries": [
+    {
+     "uplink": "145.970",
+     "downlink": "436.400",
+     "beacon": null,
+     "mode": "9k6 BPSK FM",
+     "callsign": "TVL2-5-1"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "tevel2-6",
+   "name": "TEVEL2-6",
+   "norad": 63215,
+   "entries": [
+    {
+     "uplink": "145.970",
+     "downlink": "436.400",
+     "beacon": null,
+     "mode": "9k6 BPSK FM",
+     "callsign": "TVL2-6-1"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "tevel2-7",
+   "name": "TEVEL2-7",
+   "norad": 63238,
+   "entries": [
+    {
+     "uplink": "145.970",
+     "downlink": "436.400",
+     "beacon": null,
+     "mode": "9k6 BPSK FM",
+     "callsign": "TVL2-7-1"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "tevel2-8",
+   "name": "TEVEL2-8",
+   "norad": 63239,
+   "entries": [
+    {
+     "uplink": "145.970",
+     "downlink": "436.400",
+     "beacon": null,
+     "mode": "9k6 BPSK FM",
+     "callsign": "TVL2-8-1"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "tianyi-2",
+   "name": "Tianyi-2",
+   "norad": 43155,
+   "entries": [
+    {
+     "uplink": "435.350/2403.000/5653.000",
+     "downlink": "435.350*/2403.000/5833.000",
+     "beacon": null,
+     "mode": "9k6 GMSK/5M OFDM",
+     "callsign": null
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "tianyi-4",
+   "name": "Tianyi-4",
+   "norad": 43669,
+   "entries": [
+    {
+     "uplink": "435.925/2409.000/5659.000",
+     "downlink": "435.925*/2409.000/5839.000",
+     "beacon": null,
+     "mode": "9k6 GMSK/5M OFDM",
+     "callsign": null
+    }
+   ],
+   "also": [
+    "Xiaoxiang-4"
+   ]
+  },
+  {
+   "id": "und-roads-1",
+   "name": "UND-ROADS-1",
+   "norad": 64535,
+   "entries": [
+    {
+     "uplink": "435.400",
+     "downlink": "145.900/435.400*/2401.875",
+     "beacon": null,
+     "mode": "1k2/4k8*/9k6/19k2 FSK",
+     "callsign": null
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "und-roads-2",
+   "name": "UND-ROADS-2",
+   "norad": 64549,
+   "entries": [
+    {
+     "uplink": "435.400",
+     "downlink": "145.900/435.400*/2401.875",
+     "beacon": null,
+     "mode": "1k2/4k8*/9k6/19k2 FSK",
+     "callsign": null
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "uwe-4",
+   "name": "UWE-4",
+   "norad": 43880,
+   "entries": [
+    {
+     "uplink": "437.375",
+     "downlink": "435.600*/437.375/437.385",
+     "beacon": null,
+     "mode": "9k6 FSK",
+     "callsign": "DP0UWH"
+    }
+   ],
+   "also": []
+  },
+  {
+   "id": "xiaoxiang-4",
+   "name": "Xiaoxiang-4",
+   "norad": 43669,
+   "entries": [
+    {
+     "uplink": "435.925/2409.000/5659.000",
+     "downlink": "435.925*/2409.000/5839.000",
+     "beacon": null,
+     "mode": "9k6 GMSK/5M OFDM",
+     "callsign": null
+    }
+   ],
+   "also": [
+    "Tianyi-4"
+   ]
+  },
+  {
+   "id": "zacube-1",
+   "name": "ZACube-1",
+   "norad": 39417,
+   "entries": [
+    {
+     "uplink": "145.860",
+     "downlink": "437.355",
+     "beacon": "14.099",
+     "mode": "1k2AFSK/9k6* GMSK CW",
+     "callsign": "123456"
+    }
+   ],
+   "also": []
+  }
+ ]
+}
