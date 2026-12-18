@@ -130,13 +130,26 @@ def calendar_sources():
     return out
 
 
+def month_shift(d, n):
+    """First day of the month n months from d's month."""
+    i = d.year * 12 + d.month - 1 + n
+    return date(i // 12, i % 12 + 1, 1)
+
+
+def calendar_window():
+    """Events are loaded from calendar_months_back months before this month (default 2) up to
+    calendar_months_ahead months after it (default 6); the screen cannot page beyond that."""
+    t = date.today()
+    return (month_shift(t, -CFG.get("calendar_months_back", 2)),
+            month_shift(t, CFG.get("calendar_months_ahead", 6) + 1))
+
+
 def load_one_calendar(url):
     url = url.replace("webcal://", "https://")
     req = urllib.request.Request(url, headers={"User-Agent": "kitchen-display", "Cache-Control": "no-cache"})
     with urllib.request.urlopen(req, timeout=30) as r:
         cal = icalendar.Calendar.from_ical(r.read())
-    start = date.today().replace(day=1) - timedelta(days=7)
-    end = start + timedelta(days=50)
+    start, end = calendar_window()
     out = []
     for ev in recurring_ical_events.of(cal).between(start, end):
         s, e = ev["DTSTART"].dt, ev["DTEND"].dt if "DTEND" in ev else ev["DTSTART"].dt
@@ -174,15 +187,18 @@ def calendar_loop():
         try:
             events, err = load_calendar()
             state["events"] = events
-            state["calendar"] = {"updated": time.time(), "error": err, "count": len(events)}
+            a, b = calendar_window()
+            state["calendar"] = {"updated": time.time(), "error": err, "count": len(events),
+                                 "from": a.isoformat(), "to": b.isoformat()}
             if err:
                 print("calendar error:", err)
             wait = CFG.get("calendar_refresh_seconds", 120) if not err else 60
         except Exception as e:
             msg = "%s: %s" % (type(e).__name__, e)
             print("calendar error:", msg)
-            state["calendar"] = {"updated": (state.get("calendar") or {}).get("updated", 0),
-                                 "error": msg, "count": len(state["events"])}
+            old = state.get("calendar") or {}
+            state["calendar"] = {"updated": old.get("updated", 0), "error": msg,
+                                 "count": len(state["events"]), "from": old.get("from"), "to": old.get("to")}
             wait = 60  # retry failures quickly
         calendar_refresh.wait(wait)
         calendar_refresh.clear()

@@ -8,23 +8,8 @@ This requires the following hardware:
 - Arduino Thermo Modulino
 - Arduino Distance Modulino
 - Touch Screen Display
+- Optional boiler water temperature: ESP32 dev board, Adafruit MCP9600 thermocouple amplifier, type K thermocouple
 - USB Hub with HDMI Output
-- xFL to RP-SMA cable (uFL to RP-SMA won't work)
-- Case (3D Printed)
-- WiFi Antenna
-- Misc cables
-- Misc metric machine screws
-
-## Optional Hardware
-This allows monitoring of another remote temperature.
-- Adafruit ESP32 Feather V2 w.FL Antenna - 8MB Flash + 2 MB PSRAM - STEMMA QT
-- Adafruit MCP9600 thermocouple amplifier
-- Type K Thermocouple
-- xFL to RP-SMA cable (uFL to RP-SMA won't work)
-- WiFi Antenna
-- Case (3D Printed)
-- Misc metric machine bolts
-- USB-C cable and 5V Power wall wart
 
 ## Other Requirements
 OpenWeather API Key
@@ -35,6 +20,7 @@ Also see Calendar section about links to calendars to be displayed.
 - `sketch/sketch.ino` - MCU side: reads Modulino Thermo and Distance, exposes them over the Bridge.
 - `python/main.py` - Linux side: sensors, calendar, weather, ISS passes, global alerts, data served to the pages through the WebUI brick (port 7000).
 - `python/config.json` - calendar link, OpenWeather key, home coordinates, sleep and wake settings.
+- `esp32/boiler_sensor/` - ESP32 sketch (Wi-Fi, MCP9600) that serves the boiler pipe temperature over HTTP.
 - `host/screen_control.py` - runs on the board's desktop and powers the monitor off and on.
 - `assets/index.html` - Main display (Star Trek TNG LCARS style).
 - `assets/iss.html` - ISS tracker with next visible passes.
@@ -84,12 +70,21 @@ Tested sequence on the UNO Q (Xfce desktop with LightDM). Reboot after step 1 to
    - If the app or the sensor stops working, the monitor stays on.
    - To watch it work, run `python3 ~/screen_control.py --debug` in a terminal **on the board's own desktop** (not over ssh, where DISPLAY is not set; if you must use ssh, run `DISPLAY=:0 python3 ~/screen_control.py --debug`). It prints a startup report (DISPLAY and the `xset q` DPMS lines, which should include `DPMS is Enabled` and `Monitor is On`), then a status line every 5 seconds (`app awake=... distance=... mm monitor=on|off`). Problems such as `xset` missing, `xset` failing, DPMS unavailable or the app being unreachable are always printed as `WARNING` lines, even without `--debug`. To check the sensor, open `http://localhost:7000/api/state` and look at `dist` (mm) and `awake` while you walk toward the screen. A `dist` of -1 means no reading.
 
+## Boiler water temperature (optional)
+An ESP32 reads a type K thermocouple through the Adafruit MCP9600 (I2C) and serves JSON over Wi-Fi; the kitchen display polls it and shows a **Boiler** block under the ambient temperature.
+1. Arduino IDE: install the **esp32** board package and the libraries **Adafruit MCP9600 Library** (with its dependencies, Adafruit BusIO and Unified Sensor).
+2. Edit `esp32/boiler_sensor/secrets.h` (Wi-Fi name and password; 2.4 GHz only). The sketch uses the board's default I2C pins (21 SDA / 22 SCL on most ESP32 dev boards; the `SDA_PIN`/`SCL_PIN` defines at the top are currently not applied), and wire the MCP9600: VIN to 3V3, GND, SDA, SCL, thermocouple on the + (yellow) and - (red) terminals. Upload.
+3. The Serial Monitor (115200) prints the IP address once connected. Test in a browser: `http://<ip>/api/temp` returns for example `{"ok":true,"temp_c":71.25,"temp_f":160.25,"cold_junction_c":22.31,"age_ms":412,"uptime_s":3600,"rssi":-58,"fault":null}`. `ok` is false, with a reason in `fault`, if the sensor is missing, the reading is out of range, or the reading is more than 10 seconds old.
+4. Give the ESP32 a DHCP reservation in your router so its address does not change, then set `boiler_url` in `python/config.json` to `http://<ip>/api/temp` (`boiler_poll_seconds` defaults to 10). Leave `boiler_url` empty to hide the block. The display shows the value in the unit set by `units`.
+5. If a poll fails, the last value stays up for 60 seconds, then the block shows `--` and the error. Use `TEMP_OFFSET_C` in the sketch to calibrate against a reference thermometer. A thermocouple on the outside of a pipe reads lower than the water: insulate over the sensor, and use thermal paste or foil tape for contact.
+
 ## Calendars
 `calendar_urls` in `config.json` is a list; add as many calendars as you like and their events are merged. Each entry is a URL string or `{"name": "...", "url": "..."}`. If one calendar fails to load, its last good events stay on screen and the error shows in the calendar status; the others still update. The old single `calendar_url` setting still works.
 - **Apple:** share the calendar publicly and use the `webcal://` link.
 - **Google:** Google Calendar on the web, Settings, pick the calendar, Integrate calendar, copy **Secret address in iCal format** (ends in `basic.ics`). Anyone with that link can read the calendar, so keep it private. Google can take a while (sometimes hours) to reflect new events in this feed, so new Google events may appear later than Apple ones.
 
 ## Notes
+- **Calendar navigation:** the arrow buttons above the calendar step to the previous or next month (Month view) or week (Week view). **Today** jumps back to now, and **Month** / **Week** switch the view. Week view shows every event with its start time. After 60 seconds without a tap the screen returns to the current month and today (`SEL_TIMEOUT_MS` and `DEFAULT_VIEW` in `assets/index.html`). Arrows dim at the edge of the loaded range: `calendar_months_back` (default 2) and `calendar_months_ahead` (default 6) in `config.json` set how far back and ahead events are fetched.
 - Tap any day on the calendar to list that day's events in the right-hand panel; tap **Back to today** (or wait 60 seconds) to return. Change `SEL_TIMEOUT_MS` in `assets/index.html` to alter the timeout (0 = never).
 - Global alerts page: filter by severity, time window and distance from home (set by `lat`/`lon` in `config.json`), plus the category buttons. Tap an alert for details and links. Filter choices are remembered on the display. The time filter uses each event's last update or start time, so long-running events such as cyclones can disappear under short windows.
 - The calendar reloads every 2 minutes (`calendar_refresh_seconds`). Tap the month title on the screen to reload it immediately. The top right of the calendar shows the last update time, or an error if the calendar could not be fetched. Apple can take a few minutes to update a published calendar's public link after an event is added.
