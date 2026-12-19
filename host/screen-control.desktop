@@ -1,4 +1,4 @@
 [Desktop Entry]
 Type=Application
 Name=Kitchen screen control
-Exec=python3 /home/arduino/screen_control.py
+Exec=sh -c 'while true; do python3 /home/arduino/screen_control.py >> /home/arduino/screen_control.log 2>&1; sleep 2; done'
