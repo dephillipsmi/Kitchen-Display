@@ -131,7 +131,8 @@ const markers=new Map();let openKey=null;
 function popupHtml(x){
   const t=TYPES[x.type]||TYPES.other;
   const rows=(x.details||[]).map(([k,v])=>`<div class="pr"><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join("");
-  const links=(x.links||[]).filter(l=>/^https?:\/\//.test(l.url)).map(l=>`<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join("");
+  const back=encodeURIComponent(location.pathname+location.search);   // article.html has its own Back button: no new tabs on a touch kiosk
+  const links=(x.links||[]).filter(l=>/^https?:\/\//.test(l.url)).map(l=>`<a href="/article.html?u=${encodeURIComponent(l.url)}&t=${encodeURIComponent(x.title)}&from=${back}">${esc(l.label)}</a>`).join("");
   return `<div class="pt" style="border-color:${t.c}">${esc(x.title)}</div>
     <div class="pm">${t.label} · ${SEV[x.sev]||""} · ${esc(x.source||"")}</div>${rows}
     <div class="pm">${x.lat.toFixed(2)}°, ${x.lon.toFixed(2)}°</div>${links?`<div class="pl">${links}</div>`:""}`;
@@ -176,4 +177,5 @@ document.addEventListener("pointerdown",()=>fetch("/api/wake").catch(()=>{}));
 document.addEventListener("pointermove",function(e){if(e.pointerType&&e.pointerType!=="mouse")return;
 b.classList.remove("nocur");clearTimeout(t);t=setTimeout(function(){b.classList.add("nocur")},3000)});})();
 </script>
+<script src="blank.js"></script>
 </body></html>

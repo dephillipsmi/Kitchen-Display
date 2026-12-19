@@ -16,8 +16,14 @@ Switch events are always printed (with the app state), so a log file shows what 
 If a touch (or any input) wakes the monitor while the app says "asleep", it tells the app
 (/api/wake) so the sleep timer restarts. If the app can't be reached, the monitor is left ON.
 
+If the app's config says "sleep_mode": "blank" (the default), the page itself goes black when nobody is near and
+this script never switches the monitor off; it only makes sure the monitor is ON (waking it if something put it
+to sleep). "sleep_mode": "dpms" gives the behaviour above.
+
 Run with --debug to see a startup report and a status line every few seconds.
 """
+import ctypes
+import ctypes.util
 import json
 import os
 import re
@@ -68,6 +74,49 @@ def xset(*args):
     if r.returncode != 0:
         warn("xset " + " ".join(args), "'xset %s' failed: %s (DISPLAY=%s)" % (" ".join(args), r.stderr.strip(), ENV["DISPLAY"]))
     return r
+
+
+class CursorHider:
+    """Hides the mouse pointer for the whole screen (XFixes) while the black-screen sleep is showing. The browser
+    sometimes keeps drawing the arrow after the page asks for no cursor, until the pointer is moved. The hide is
+    tied to this process's X connection: if the helper exits the pointer comes back by itself."""
+
+    def __init__(self):
+        self.hidden = False
+        self.dpy = None
+        self.root = None
+        self.x11 = self.xf = None
+        self.failed = False
+
+    def _open(self):
+        x11, xf = ctypes.util.find_library("X11"), ctypes.util.find_library("Xfixes")
+        if not x11 or not xf:
+            raise RuntimeError("libX11 or libXfixes not found")
+        self.x11, self.xf = ctypes.CDLL(x11), ctypes.CDLL(xf)
+        self.x11.XOpenDisplay.restype = ctypes.c_void_p
+        self.x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        self.x11.XDefaultRootWindow.restype = ctypes.c_ulong
+        self.x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+        self.x11.XFlush.argtypes = [ctypes.c_void_p]
+        self.xf.XFixesHideCursor.argtypes = self.xf.XFixesShowCursor.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        self.dpy = self.x11.XOpenDisplay(ENV["DISPLAY"].encode())
+        if not self.dpy:
+            raise RuntimeError("cannot open display " + ENV["DISPLAY"])
+        self.root = self.x11.XDefaultRootWindow(self.dpy)
+
+    def set(self, hide):
+        if hide == self.hidden or self.failed:
+            return
+        try:
+            if self.dpy is None:
+                self._open()
+            (self.xf.XFixesHideCursor if hide else self.xf.XFixesShowCursor)(self.dpy, self.root)
+            self.x11.XFlush(self.dpy)
+            self.hidden = hide
+            event("mouse pointer " + ("hidden" if hide else "shown"))
+        except Exception as e:
+            self.failed = True
+            warn("cursor", "cannot hide the mouse pointer (%s); the page still asks the browser to hide it" % e)
 
 
 class TouchWatcher(threading.Thread):
@@ -192,6 +241,11 @@ def tick(ctx):
     try:
         st = get("/api/state")
         awake, dist = bool(st.get("awake", True)), st.get("dist")
+        if st.get("sleep_mode") == "blank":
+            ctx["cursor"].set(not awake)   # pointer hidden while the page is black
+            awake = True                   # the page blanks itself; the monitor stays on
+        else:
+            ctx["cursor"].set(False)
     except Exception as e:
         awake = True  # fail open: app not running or not reachable
         warn("app", "cannot reach the app at %s (%s). Keeping the monitor on." % (URL, e))
@@ -230,7 +284,7 @@ def main():
     setup()
     watcher = TouchWatcher()
     watcher.start()
-    ctx = {"off_at": 0, "slept_at": 0, "status": "", "prev_awake": None, "watcher": watcher, "touch_done": 0.0}
+    ctx = {"off_at": 0, "slept_at": 0, "status": "", "prev_awake": None, "watcher": watcher, "touch_done": 0.0, "cursor": CursorHider()}
     if DEBUG:
         print("screen_control started. App: %s  DISPLAY=%s" % (URL, ENV["DISPLAY"]), flush=True)
         q = xset("q").stdout

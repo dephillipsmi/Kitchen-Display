@@ -6,12 +6,13 @@ import icalendar, recurring_ical_events
 from arduino.app_utils import App, Bridge
 from arduino.app_bricks.web_ui import WebUI
 from skyfield.api import Loader, wgs84
+import linkcheck
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json")))
 
 state = {"temp": None, "hum": None, "dist": -1,
-         "weather": None, "forecast": [], "events": [], "calendar": None, "weather_status": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "updated": 0, "boiler": None}
+         "weather": None, "forecast": [], "events": [], "calendar": None, "weather_status": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "sleep_mode": CFG.get("sleep_mode", "blank"), "updated": 0, "boiler": None}
 state["home"] = {"lat": CFG["lat"], "lon": CFG["lon"]}
 
 last_seen = time.time()
@@ -483,9 +484,18 @@ def src_gdelt():  # violent-event news from GDELT 2.0 event files, last ~2 hours
 alert_store, alert_errors = {}, {}
 
 
+# Links to these hosts are not offered (config "blocked_link_hosts"; subdomains count): the site refuses access.
+BLOCKED_LINK_HOSTS = CFG.get("blocked_link_hosts", ["metoc.navy.mil"])
+
+
+def clean_links(x):
+    keep = [l for l in x.get("links", []) if not linkcheck.blocked(l.get("url", ""), BLOCKED_LINK_HOSTS)]
+    return x if len(keep) == len(x.get("links", [])) else dict(x, links=keep)
+
+
 def publish_alerts():
     state["alerts"] = {"updated": time.time(),
-                       "items": [x for v in list(alert_store.values()) for x in v],
+                       "items": [clean_links(x) for v in list(alert_store.values()) for x in v],
                        "sources": sorted(alert_store), "errors": dict(alert_errors)}
 
 
@@ -543,6 +553,27 @@ def sat_handler(sid):
 # on port 7000 and exposes the JSON the pages poll.
 ui = WebUI()
 ui.expose_api("GET", "/api/state", lambda: state)
+
+
+def awake_status():
+    """Small and fast: polled twice a second by assets/blank.js for the black-screen sleep."""
+    return {"awake": state["awake"], "sleep_mode": state["sleep_mode"]}
+
+
+ui.expose_api("GET", "/api/awake", awake_status)
+
+def link_info(u: str = ""):
+    """Can this page be shown inside the app, and a QR code for it (assets/article.html)."""
+    info = linkcheck.check(u)
+    try:
+        info["qr"] = linkcheck.qr_svg(u) if u.startswith(("http://", "https://")) else ""
+    except Exception as e:
+        info["qr"] = ""
+        print("qr error:", e)
+    return info
+
+
+ui.expose_api("GET", "/api/linkinfo", link_info)
 
 
 def refresh_calendar():

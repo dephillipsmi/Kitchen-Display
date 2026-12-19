@@ -20,6 +20,13 @@ if errorlevel 1 (
   if errorlevel 1 (echo pip install failed & pause & exit /b 1)
 )
 
+py -c "import arduino.app_bricks.web_ui as m, sys; print('dev shim:', m.__file__)"
+if errorlevel 1 (
+  echo The dev shim did not load. Check that dev\arduino\app_bricks\web_ui.py exists.
+  pause
+  exit /b 1
+)
+
 if /i not "%~1"=="nobrowser" start "" cmd /c "timeout /t 6 /nobreak >nul & start http://localhost:7000/"
 
 cd /d "%ROOT%\python"

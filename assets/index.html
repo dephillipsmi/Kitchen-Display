@@ -228,7 +228,7 @@ function drawWxStatus(){
   el.textContent=w&&w.error?"Offline: "+w.error.replace(/^<urlopen error |>$/g,"").slice(0,32):"";
   el.title=w&&w.error||"";
 }
-$("wxhead").addEventListener("pointerdown",()=>{wxBusy=Date.now();$("wxstat").textContent="Refreshing...";fetch("/api/refresh_weather").catch(()=>{});});
+$("wxhead").addEventListener("pointerdown",()=>{wxBusy=Date.now();$("wxstat").textContent="Refreshing...";fetch("/api/refresh_weather").then(r=>{if(!r.ok)throw 0}).catch(()=>{wxBusy=0;$("wxstat").textContent="No refresh service - restart app";});});
 $("mname").addEventListener("pointerdown",()=>{$("calstat").textContent="Refreshing...";fetch("/api/refresh").catch(()=>{});});
 let lastKey="";
 async function poll(){
@@ -254,4 +254,5 @@ document.addEventListener("pointerdown",()=>fetch("/api/wake").catch(()=>{}));
 document.addEventListener("pointermove",function(e){if(e.pointerType&&e.pointerType!=="mouse")return;
 b.classList.remove("nocur");clearTimeout(t);t=setTimeout(function(){b.classList.add("nocur")},3000)});})();
 </script>
+<script src="blank.js"></script>
 </body></html>

@@ -1,5 +1,5 @@
 {
-   "calendar_urls": [
+  "calendar_urls": [
     {
       "name": "Family (Apple)",
       "url": "webcal://pXX-caldav.icloud.com/published/2/YOUR-SHARED-CALENDAR-ID"
@@ -14,10 +14,12 @@
   "lon": -84.143206,
   "units": "imperial",
   "boiler_url": "http://192.168.1.50/api/temp",
- "boiler_poll_seconds": 10,
+  "boiler_poll_seconds": 10,
   "popular_holidays": true,
   "calendar_refresh_seconds": 120,
   "sleep_enabled": true,
-  "wake_distance_mm": 1500,
+  "sleep_mode": "blank",
+  "blocked_link_hosts": ["metoc.navy.mil"],
+  "wake_distance_mm": 1000,
   "sleep_after_seconds": 120
 }
