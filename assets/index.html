@@ -80,7 +80,7 @@ html,body{margin:0;height:100%;background:#000;color:var(--tx);font-family:var(-
   <section class="panel"><div class="lab"><span id="mname"></span><span id="calstat">Schedule</span></div><div id="cbar"><button id="bPrev" aria-label="Previous">&#9664;</button><button id="bNext" aria-label="Next">&#9654;</button><button id="bToday">Today</button><span class="sp"></span><button class="seg" id="bMonth">Month</button><button class="seg" id="bWeek">Week</button></div><div id="grid"></div></section>
   <div id="right">
    <section class="panel" id="agenda"><div class="lab o"><span id="agtitle">Today</span><button id="todaybtn">Back to today</button></div><div id="list"></div></section>
-   <section class="panel"><div class="lab p"><span>Planetary Conditions</span></div><div id="wxnow"></div><div id="fc"></div></section>
+   <section class="panel"><div class="lab p" id="wxhead"><span>Planetary Conditions</span><span id="wxstat"></span></div><div id="wxnow"></div><div id="fc"></div></section>
   </div>
  </div>
  <div id="foot" style="grid-column:1/3"><div style="flex:0 0 230px;background:var(--or);border-radius:0 0 0 40px"></div><div style="flex:1;background:var(--pk)"></div><div style="width:90px;background:var(--bl);border-radius:0 0 40px 0"></div></div>
@@ -220,6 +220,15 @@ function drawCalStatus(){
   el.textContent=c.error?"Calendar error - last "+t:"Updated "+t;
   el.title=c.error||"";
 }
+let wxBusy=0;                                  // time the Planetary Conditions header was tapped
+function drawWxStatus(){
+  const w=S&&S.weather_status,el=$("wxstat");
+  if(wxBusy&&Date.now()-wxBusy<15000&&!(w&&w.updated*1000>wxBusy)){el.textContent="Refreshing...";return;}
+  wxBusy=0;
+  el.textContent=w&&w.error?"Offline":"";
+  el.title=w&&w.error||"";
+}
+$("wxhead").addEventListener("pointerdown",()=>{wxBusy=Date.now();$("wxstat").textContent="Refreshing...";fetch("/api/refresh_weather").catch(()=>{});});
 $("mname").addEventListener("pointerdown",()=>{$("calstat").textContent="Refreshing...";fetch("/api/refresh").catch(()=>{});});
 let lastKey="";
 async function poll(){
@@ -233,7 +242,7 @@ async function poll(){
       $("boil").textContent=bo.ok&&bo.temp!=null?bo.temp.toFixed(0)+"°":"--";
       $("boilsub").textContent=bo.ok?"":(bo.error||"").slice(0,40);}
     const key=JSON.stringify([S.events,S.holidays,S.weather,S.forecast,new Date().toDateString()]);
-    drawCalStatus();
+    drawCalStatus();drawWxStatus();
     if(key!==lastKey){lastKey=key;drawCal();drawToday();drawWx();}
   }catch(e){}
 }
