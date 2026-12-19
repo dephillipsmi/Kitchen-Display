@@ -2,4 +2,4 @@
 .cache/
 python/config.json
 python/data/
-python/__pycache__
+__pycache__/
