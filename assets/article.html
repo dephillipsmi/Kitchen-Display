@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Article</title>
+<link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--accent:#ff9900;--text:#ffcc99;--dim:#cc99cc;--font:"Antonio","Arial Narrow",Impact,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:var(--text);font-family:var(--font);text-transform:uppercase;letter-spacing:.04em}
+#bar{position:absolute;left:0;right:0;top:0;height:72px;display:flex;align-items:center;gap:14px;padding:8px 14px;background:#000;border-bottom:4px solid var(--accent)}
+#bar button{font:inherit;font-size:26px;text-transform:inherit;letter-spacing:inherit;font-weight:700;color:#000;background:var(--accent);border:0;border-radius:0 28px 28px 0;padding:0 30px;height:56px;cursor:pointer}
+#bar button.alt{background:#cc99cc}
+#host{flex:1;min-width:0;font-size:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#host small{display:block;font-size:15px;color:var(--dim)}
+#count{font-size:18px;color:var(--dim);white-space:nowrap}
+#frame{position:absolute;left:0;right:0;top:76px;bottom:0;width:100%;height:calc(100% - 76px);border:0;background:#fff}
+#card{position:absolute;left:0;right:0;top:76px;bottom:0;background:#000;display:none;align-items:center;justify-content:center;gap:48px;padding:24px;z-index:5}
+#card .qr{background:#fff;padding:10px;border-radius:12px;line-height:0}
+#card .qr svg{width:min(52vh,420px);height:min(52vh,420px);display:block}
+#card .msg{max-width:560px}
+#card h2{margin:0 0 12px;font-size:36px;color:var(--accent)}
+#card p{margin:8px 0;font-size:22px;line-height:1.25}
+#card .why,#card .url{font-size:16px;color:var(--dim);overflow-wrap:anywhere;text-transform:none;letter-spacing:0}
+#note{position:absolute;left:0;right:0;bottom:0;padding:6px 14px;background:rgba(0,0,0,.8);font-size:14px;color:var(--dim)}
+.nocur,.nocur *{cursor:none!important}
+</style></head>
+<body>
+<div id="bar">
+  <button id="back">Back</button>
+  <button id="reload" class="alt">Reload</button>
+  <button id="qrbtn" class="alt" style="display:none">QR code</button>
+  <div id="host"></div>
+  <div id="count"></div>
+</div>
+<!-- sandbox WITHOUT allow-top-navigation and allow-popups: the article cannot take over this screen or open new tabs,
+     so the Back button is always there -->
+<div id="card"><div class="qr" id="qr"></div><div class="msg">
+  <h2 id="cardh">Open on your phone</h2><p id="cardp">Scan the code with your phone's camera to read the article.</p>
+  <p class="why" id="why"></p><button id="tryframe" style="display:none;font:inherit;font-size:24px;text-transform:inherit;font-weight:700;color:#000;background:#cc99cc;border:0;border-radius:0 28px 28px 0;padding:10px 28px;margin-top:10px;cursor:pointer">Try showing it here</button><p class="url" id="curl"></p></div></div>
+<iframe id="frame" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer"></iframe>
+<div id="note" style="display:none">If the page stays blank the site does not allow being shown here: press QR code to open it on your phone, or Back.</div>
+<script>
+const RETURN_MS=180000;                       // return to the alerts page after this long without a touch on the bar
+const $=id=>document.getElementById(id);
+const q=new URLSearchParams(location.search);
+const url=q.get("u")||"",from=q.get("from")||"/threats.html?from=/";
+let deadline=Date.now()+RETURN_MS;
+function leave(){location.href=from;}
+$("back").onclick=leave;
+if(/^https?:\/\/[^\s]+$/i.test(url)){
+  let host=url;try{host=new URL(url).hostname.replace(/^www\./,"")}catch(e){}
+  $("host").textContent=host;
+  if(q.get("t")){const sm=document.createElement("small");sm.textContent=q.get("t").slice(0,120);$("host").appendChild(sm);}
+  $("reload").onclick=()=>{$("frame").src="about:blank";setTimeout(()=>{$("frame").src=url},50);deadline=Date.now()+RETURN_MS;};
+  $("curl").textContent=url.length>110?url.slice(0,107)+"…":url;
+  $("frame").style.visibility="hidden";$("cardh").textContent="Checking the page…";$("cardp").textContent="";$("card").style.display="flex";
+  // ask the app (on this device) whether the site allows being shown here, and for a QR code of the address
+  const ctl=new AbortController();setTimeout(()=>ctl.abort(),15000);
+  fetch("/api/linkinfo?u="+encodeURIComponent(url),{signal:ctl.signal,cache:"no-store"}).then(r=>{if(!r.ok)throw 0;return r.json()}).catch(()=>({framable:null,reason:"",qr:""})).then(info=>{
+    if(info.qr)$("qr").innerHTML=info.qr;else $("qr").style.display="none";
+    const showFrame=()=>{$("card").style.display="none";$("frame").style.visibility="visible";if(!$("frame").getAttribute("src"))$("frame").src=url;
+      if(info.qr){$("qrbtn").style.display="";$("qrbtn").textContent="QR code";}};
+    const showCard=()=>{$("card").style.display="flex";$("qrbtn").textContent="Show page";};
+    if(info.framable===true){
+      showFrame();
+      if(info.qr){$("qrbtn").onclick=()=>{const on=$("card").style.display==="flex";on?showFrame():showCard();deadline=Date.now()+RETURN_MS;};}
+      $("cardh").textContent="Open on your phone";$("cardp").textContent="Scan the code with your phone's camera to read the article there.";
+    }else if(info.framable===false||info.qr){
+      // forbidden, or unknown (the site would not talk to this device): the QR code comes first
+      $("cardh").textContent=info.framable===false?"This site can't be shown here":"Open this on your phone";
+      $("cardp").textContent=info.qr?"Scan the code with your phone's camera to read the article there.":"";
+      $("why").textContent=info.framable===false?(info.reason?"The site forbids being embedded ("+info.reason+").":""):("I could not check whether the site allows being shown here"+(info.reason?" ("+info.reason+")":"")+".");
+      if(info.framable===null){$("tryframe").style.display="inline-block";$("tryframe").onclick=()=>{showFrame();deadline=Date.now()+RETURN_MS;};
+        $("qrbtn").onclick=()=>{const on=$("card").style.display==="flex";on?showFrame():showCard();deadline=Date.now()+RETURN_MS;};}
+      showCard();
+      if(info.framable===false)$("qrbtn").style.display="none";
+    }else{   // unknown and no QR code: just try the frame
+      showFrame();$("note").style.display="block";
+    }
+  });
+}else{
+  $("host").textContent="Not a web address";$("reload").style.display="none";$("frame").style.display="none";
+}
+["touchstart","mousedown"].forEach(e=>$("bar").addEventListener(e,()=>{deadline=Date.now()+RETURN_MS;},{passive:true}));
+setInterval(()=>{
+  const s=Math.max(0,Math.round((deadline-Date.now())/1000));
+  $("count").textContent="Returns in "+Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
+  if(s<=0)leave();
+},1000);
+// screen asleep (nobody near): go back to the app so it is waiting there
+setInterval(()=>{fetch("/api/awake",{cache:"no-store"}).then(r=>r.json()).then(j=>{if(j.awake===false)leave();}).catch(()=>{});},3000);
+(function(){var t,b=document.documentElement;b.classList.add("nocur");
+document.addEventListener("mousemove",function(){b.classList.remove("nocur");clearTimeout(t);t=setTimeout(function(){b.classList.add("nocur")},3000)});})();
+</script>
+<script src="blank.js"></script>
+</body></html>
