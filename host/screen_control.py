@@ -9,6 +9,9 @@ Every wake-up after a sleep this script started is a power cycle (CYCLE_AFTER se
 `xset dpms force off`, a short pause, then `force on`. A plain `force on` can leave the monitor dark while X
 believes it is On; off-then-on brings it back. The cycle is also done when the app goes from asleep to awake
 even if X reports the monitor as On, because that is exactly the stuck state.
+A touch wakes the screen at once: a small watcher thread reports touch input (via `xinput test-xi2 --root`,
+or else by reading the touchscreen's /dev/input device), and a touch while the monitor is asleep calls /api/wake
+and wakes the monitor immediately instead of waiting for X to notice.
 Switch events are always printed (with the app state), so a log file shows what happened when it went dark.
 If a touch (or any input) wakes the monitor while the app says "asleep", it tells the app
 (/api/wake) so the sleep timer restarts. If the app can't be reached, the monitor is left ON.
@@ -18,8 +21,11 @@ Run with --debug to see a startup report and a status line every few seconds.
 import json
 import os
 import re
+import select
+import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 
@@ -30,6 +36,9 @@ DEBUG = "--debug" in sys.argv
 # 0 = every wake-up, -1 = never (a single force on). Environment variable KITCHEN_CYCLE_AFTER.
 CYCLE_AFTER = float(os.environ.get("KITCHEN_CYCLE_AFTER", "0"))
 CYCLE_PAUSE = float(os.environ.get("KITCHEN_CYCLE_PAUSE", "2"))   # seconds between off and on
+# A touch wakes at once. After a sleep shorter than this many seconds a plain `force on` is used (fastest);
+# after a longer one the off/pause/on cycle. Environment variable KITCHEN_TOUCH_CYCLE_AFTER.
+TOUCH_CYCLE_AFTER = float(os.environ.get("KITCHEN_TOUCH_CYCLE_AFTER", "20"))
 warned = set()
 
 
@@ -61,8 +70,69 @@ def xset(*args):
     return r
 
 
-def wake_monitor(off_for, force_cycle=False):
-    if force_cycle or (CYCLE_AFTER >= 0 and off_for >= CYCLE_AFTER):
+class TouchWatcher(threading.Thread):
+    """Sets .last to the time of the latest touch or pointer input. Uses `xinput test-xi2 --root` if it is
+    installed (sudo apt install xinput), otherwise reads the /dev/input devices whose name contains 'touch'."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.last = 0.0
+        self.how = None
+
+    def run(self):
+        while True:
+            try:
+                if shutil.which("xinput"):
+                    self.how = "xinput"
+                    self.run_xinput()
+                else:
+                    self.how = "evdev"
+                    self.run_evdev()
+            except Exception as e:
+                warn("touchwatch", "touch watcher (%s) failed: %s" % (self.how, e))
+            time.sleep(5)
+
+    def run_xinput(self):
+        p = subprocess.Popen(["xinput", "test-xi2", "--root"], env=ENV, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        for line in p.stdout:
+            if line.startswith("EVENT type") and "Raw" in line:
+                self.last = time.time()
+        warn("xinputend", "'xinput test-xi2' ended; retrying")
+
+    def run_evdev(self):
+        paths, name = [], None
+        try:
+            txt = open("/proc/bus/input/devices").read()
+        except OSError as e:
+            raise RuntimeError("cannot list input devices (%s); install xinput: sudo apt install xinput" % e)
+        for block in txt.split("\n\n"):
+            m = re.search(r'N: Name="([^"]*)"', block)
+            h = re.search(r"H: Handlers=(.*)", block)
+            if m and h and "touch" in m.group(1).lower():
+                for ev in re.findall(r"event\d+", h.group(1)):
+                    paths.append("/dev/input/" + ev)
+        if not paths:
+            raise RuntimeError("no touchscreen device found; install xinput: sudo apt install xinput")
+        files = []
+        for pth in paths:
+            try:
+                files.append(open(pth, "rb", buffering=0))
+            except OSError as e:
+                raise RuntimeError("cannot read %s (%s); install xinput (sudo apt install xinput) or add the user to "
+                                   "the 'input' group" % (pth, e))
+        while True:
+            r, _, _ = select.select(files, [], [], 5)
+            for f in r:
+                if f.read(4096):
+                    self.last = time.time()
+
+
+def wake_monitor(off_for, force_cycle=None):
+    """force_cycle None: cycle if off for CYCLE_AFTER seconds or more; True/False: decided by the caller."""
+    if force_cycle is None:
+        force_cycle = CYCLE_AFTER >= 0 and off_for >= CYCLE_AFTER
+    if force_cycle:
         event("wake: power cycling the monitor (off %d s; force off, %.0f s, force on)" % (off_for, CYCLE_PAUSE))
         xset("dpms", "force", "off")
         time.sleep(CYCLE_PAUSE)
@@ -94,7 +164,30 @@ def setup():
     xset("dpms", "0", "0", "0")
 
 
+def touch_wake(ctx):
+    """A touch while we have the monitor switched off: wake it now."""
+    t = ctx["watcher"].last
+    if t <= ctx["touch_done"]:
+        return False
+    ctx["touch_done"] = t
+    if not ctx["slept_at"] or t < ctx["off_at"] + 0.5:   # not asleep, or the touch is the one that just preceded the sleep
+        return False
+    off_for = time.time() - ctx["slept_at"]
+    event("touch while the monitor was off %d s: waking now" % off_for)
+    try:
+        get("/api/wake")
+    except Exception as e:
+        warn("wakecall", "touch: /api/wake failed (%s)" % e)
+    wake_monitor(off_for, force_cycle=off_for >= TOUCH_CYCLE_AFTER)
+    ctx["slept_at"] = 0
+    ctx["off_at"] = 0
+    ctx["touch_done"] = time.time()   # ignore the input generated while the monitor came back
+    return True
+
+
 def tick(ctx):
+    if touch_wake(ctx):
+        return
     dist = None
     try:
         st = get("/api/state")
@@ -135,13 +228,17 @@ def tick(ctx):
 
 def main():
     setup()
-    ctx = {"off_at": 0, "slept_at": 0, "status": "", "prev_awake": None}
+    watcher = TouchWatcher()
+    watcher.start()
+    ctx = {"off_at": 0, "slept_at": 0, "status": "", "prev_awake": None, "watcher": watcher, "touch_done": 0.0}
     if DEBUG:
         print("screen_control started. App: %s  DISPLAY=%s" % (URL, ENV["DISPLAY"]), flush=True)
         q = xset("q").stdout
         for line in q.splitlines():
             if "DPMS" in line or "Monitor" in line or "timeout" in line or "prefer blanking" in line:
                 print("  xset q:", line.strip(), flush=True)
+        time.sleep(1)
+        print("  touch watcher: %s" % watcher.how, flush=True)
         print("Printing a status line every 5 seconds; a line also appears whenever the monitor is switched.", flush=True)
     last_print = 0
     while True:
