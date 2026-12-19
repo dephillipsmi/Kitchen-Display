@@ -11,7 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json")))
 
 state = {"temp": None, "hum": None, "dist": -1,
-         "weather": None, "forecast": [], "events": [], "calendar": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "updated": 0, "boiler": None}
+         "weather": None, "forecast": [], "events": [], "calendar": None, "weather_status": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "updated": 0, "boiler": None}
 state["home"] = {"lat": CFG["lat"], "lon": CFG["lon"]}
 
 last_seen = time.time()
@@ -89,7 +89,17 @@ def boiler_loop():
         time.sleep(every)
 
 
+def retry_delay(fails, cap):
+    """Seconds to wait after the nth failure in a row: 15, 30, 60 ... never more than cap.
+    The first retries are quick because the usual cause is the network not being up yet at boot."""
+    return min(15 * 2 ** (fails - 1), cap)
+
+
+weather_refresh = threading.Event()  # set by /api/refresh_weather to query OpenWeather right now
+
+
 def weather_loop():
+    wait, fails = 600, 0
     while True:
         try:
             q = urllib.parse.urlencode({"lat": CFG["lat"], "lon": CFG["lon"],
@@ -131,9 +141,16 @@ def weather_loop():
                 x["sunset"] = city.get("sunset") and city["sunset"] + 86400 * k
                 x["desc"] = max(h, key=lambda i: 1 if "12:00" in i["time"] else 0)["desc"]
             state["forecast"] = out
+            state["weather_status"] = {"updated": time.time(), "error": None, "last_ok": time.time()}
+            wait, fails = CFG.get("weather_refresh_seconds", 600), 0
         except Exception as e:
             print("weather error:", e)
-        time.sleep(600)
+            old = state.get("weather_status") or {}
+            state["weather_status"] = {"updated": time.time(), "error": str(e)[:80], "last_ok": old.get("last_ok")}
+            fails += 1  # e.g. no network yet at boot: try again soon
+            wait = retry_delay(fails, CFG.get("weather_retry_seconds", 60))
+        weather_refresh.wait(wait)
+        weather_refresh.clear()
 
 
 calendar_refresh = threading.Event()  # set by /api/refresh to reload the calendar right now
@@ -204,6 +221,7 @@ def load_calendar():
 
 
 def calendar_loop():
+    fails = 0
     while True:
         try:
             events, err = load_calendar()
@@ -213,14 +231,19 @@ def calendar_loop():
                                  "from": a.isoformat(), "to": b.isoformat()}
             if err:
                 print("calendar error:", err)
-            wait = CFG.get("calendar_refresh_seconds", 120) if not err else 60
+            if err:   # at least one calendar failed: retry soon (its old events are kept)
+                fails += 1
+                wait = retry_delay(fails, CFG.get("calendar_retry_seconds", 60))
+            else:
+                fails, wait = 0, CFG.get("calendar_refresh_seconds", 120)
         except Exception as e:
             msg = "%s: %s" % (type(e).__name__, e)
             print("calendar error:", msg)
             old = state.get("calendar") or {}
             state["calendar"] = {"updated": old.get("updated", 0), "error": msg,
                                  "count": len(state["events"]), "from": old.get("from"), "to": old.get("to")}
-            wait = 60  # retry failures quickly
+            fails += 1  # retry failures quickly
+            wait = retry_delay(fails, CFG.get("calendar_retry_seconds", 60))
         calendar_refresh.wait(wait)
         calendar_refresh.clear()
 
@@ -527,7 +550,13 @@ def refresh_calendar():
     return {"ok": True}
 
 
+def refresh_weather():
+    weather_refresh.set()
+    return {"ok": True}
+
+
 ui.expose_api("GET", "/api/refresh", refresh_calendar)
+ui.expose_api("GET", "/api/refresh_weather", refresh_weather)
 ui.expose_api("GET", "/api/wake", wake)
 ui.expose_api("GET", "/api/satellites", sat_tracker.catalog_json)
 for _e in sat_tracker.catalog:
