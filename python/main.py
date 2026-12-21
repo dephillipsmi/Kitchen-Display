@@ -156,7 +156,6 @@ def weather_loop():
 
 calendar_refresh = threading.Event()  # set by /api/refresh to reload the calendar right now
 
-
 def calendar_sources():
     """config.json: "calendar_urls": ["url", ...] or [{"name": "Family", "url": "..."}, ...].
     The older single "calendar_url" still works."""
