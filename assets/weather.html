@@ -1,8 +1,11 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">   <!-- OpenStreetMap's tile servers require a Referer -->
 <title>Planetary Conditions</title>
 <link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
 :root{--or:#ff9900;--pk:#cc99cc;--bl:#9999ff;--sa:#ff9966;--pe:#ffcc99;--rd:#cc6666;--tx:#ffcc99;
 --font:"Antonio","Arial Narrow","Impact",sans-serif}
@@ -28,6 +31,15 @@ html,body{margin:0;height:100%;background:#000;color:var(--tx);font-family:var(-
 .h{display:grid;grid-template-columns:150px 56px 230px 1fr 90px 120px;align-items:center;gap:10px;font-size:26px;padding:2px 14px;margin-bottom:5px;border-left:10px solid var(--bl);background:#0d0a14}
 .h{white-space:nowrap}.h img{width:50px;height:50px}.h .t{color:var(--pe);font-weight:700}.h .d{color:var(--pk);font-size:22px}
 .h.head{background:none;border-left-color:transparent;font-size:18px;color:var(--pk);padding-bottom:0}
+#radarcol{position:relative}
+#mapbox{position:relative;flex:1;min-height:0;border-left:10px solid var(--bl)}
+#map{position:absolute;left:0;top:0;right:0;bottom:0;background:#0d0a14;font-family:var(--font)}
+#rstat{position:absolute;left:0;right:0;top:45%;text-align:center;font-size:30px;color:var(--pe);z-index:1000;pointer-events:none;text-shadow:0 0 6px #000,0 0 6px #000}
+#rtime{position:absolute;right:12px;top:10px;z-index:1000;background:rgba(0,0,0,.75);color:var(--pe);font-size:30px;font-weight:700;padding:2px 16px;border-radius:0 0 0 20px}
+#rcredit{position:absolute;left:0;right:0;bottom:0;z-index:1000;font-size:14px;text-align:right;padding:2px 10px;background:rgba(0,0,0,.6);color:var(--pk);text-transform:none;letter-spacing:0}
+#rcredit a{color:var(--pe)}
+.leaflet-container{cursor:default!important}
+.osmdark{filter:invert(1) hue-rotate(180deg) saturate(.5) brightness(.8) contrast(1.05)}   /* OpenStreetMap tiles, darkened to suit the page */
 </style></head>
 <body>
 <div id="app">
@@ -36,12 +48,16 @@ html,body{margin:0;height:100%;background:#000;color:var(--tx);font-family:var(-
  <div id="side">
   <button class="blk" id="prev" style="height:70px">&#9664; Earlier</button>
   <button class="blk" id="next" style="height:70px;background:var(--pk)">Later &#9654;</button>
+  <button class="blk" id="radarbtn" style="height:70px;background:var(--sa)">Radar</button>
   <a class="blk" id="back" href="/" style="height:70px;background:var(--bl)">Back</a>
   <div class="blk big" style="background:var(--sa)"></div>
  </div>
  <div id="main">
   <div class="col"><div class="lab o">Day summary</div><div id="hero"></div><div id="sum" style="margin-top:16px"></div></div>
-  <div class="col"><div class="lab">Every 3 hours</div><div id="hours"></div></div>
+  <div class="col" id="hourscol"><div class="lab">Every 3 hours</div><div id="hours"></div></div>
+  <div class="col" id="radarcol" style="display:none"><div class="lab">Radar, last hour</div>
+   <div id="mapbox"><div id="map"></div><div id="rstat"></div><div id="rtime"></div>
+    <div id="rcredit">Weather data by <a id="rvlink" href="#">RainViewer</a> &middot; <span id="rmap"></span></div></div></div>
  </div>
  <div style="grid-column:1/3;display:flex;gap:8px"><div style="flex:0 0 230px;background:var(--or);border-radius:0 0 0 40px"></div><div style="flex:1;background:var(--pk)"></div><div style="width:90px;background:var(--bl);border-radius:0 0 40px 0"></div></div>
 </div>
@@ -61,6 +77,8 @@ function draw(){
   let i=F.findIndex(d=>d.date===date);if(i<0){i=0;date=F[0].date}
   const d=F[i],imp=true;
   $("prev").disabled=i===0;$("next").disabled=i===F.length-1;
+  const isToday=i===0&&P(d.date).toDateString()===new Date().toDateString();   // radar is live: only meaningful for today
+  $("radarbtn").disabled=!isToday;if(!isToday&&rshown)toggleRadar();
   $("day").textContent=P(d.date).toLocaleDateString([],{weekday:"long",month:"long",day:"numeric"});
   $("sub").textContent=i===0&&P(d.date).toDateString()===new Date().toDateString()?"Today":"";
   $("hero").innerHTML=`<img src="${icon(d.icon)}"><div>${Math.round(d.hi)}° / ${Math.round(d.lo)}°<small>${d.desc||""}</small></div>`;
@@ -76,6 +94,76 @@ function draw(){
   $("hours").innerHTML='<div class="h head"><span>Time</span><span></span><span>Temp</span><span>Sky</span><span>Precip</span><span>Wind</span></div>'+
     d.hours.map(x=>`<div class="h"><span class="t">${tm(x.time)}</span><img src="${icon(x.icon)}"><span class="t">${Math.round(x.temp)}°&nbsp;<span class="d">feels ${Math.round(x.feels)}°</span></span><span class="d" style="font-size:26px">${x.desc}</span><span>${Math.round((x.pop||0)*100)}%</span><span>${Math.round(x.wind)}${x.gust?" g"+Math.round(x.gust):""}</span></div>`).join("");
 }
+// ---- live radar (RainViewer public API: last ~2 h of 10-minute frames, no key; free tier max zoom 7, 100 requests/min) ----
+const RADAR_FRAMES=7,ANIM_MS=650,HOLD_MS=2200,REFRESH_MS=300000;   // 7 frames = the last hour; frames are loaded one after another (rate limit)
+let rmap=null,rframes=[],rIdx=0,ranim=null,rshown=false,rbusy=false,rlast=0;
+const rstat=t=>{$("rstat").textContent=t||""};
+function radarInit(){
+  if(rmap)return true;
+  if(typeof L==="undefined"){rstat("Radar needs the map library from the internet");return false}
+  const h=(S&&S.home)||{lat:0,lon:0};
+  rmap=L.map("map",{zoomControl:false,attributionControl:false,dragging:false,touchZoom:false,doubleClickZoom:false,scrollWheelZoom:false,boxZoom:false,keyboard:false,tap:false,
+    zoomSnap:1,center:[h.lat,h.lon],zoom:h.radar_zoom||7});
+  rmap.createPane("rad").style.zIndex=350;
+  const lp=rmap.createPane("lbl");lp.style.zIndex=450;lp.style.pointerEvents="none";
+  if(h.carto_key){   // CARTO Dark Matter (free key from carto.com/basemaps/apikey, set as carto_key in config.json)
+    const k="?key="+encodeURIComponent(h.carto_key);
+    L.tileLayer("https://basemaps.cartocdn.com/rastertiles/dark_nolabels/{z}/{x}/{y}.png"+k,{maxZoom:12}).addTo(rmap);
+    L.tileLayer("https://basemaps.cartocdn.com/rastertiles/dark_only_labels/{z}/{x}/{y}.png"+k,{maxZoom:12,pane:"lbl"}).addTo(rmap);
+    $("rmap").textContent="Map \u00a9 OpenStreetMap contributors \u00a9 CARTO";
+  }else{             // no key: OpenStreetMap's own tiles (light-use policy; a Referer is required), darkened with CSS
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,className:"osmdark"}).addTo(rmap);
+    $("rmap").textContent="Map \u00a9 OpenStreetMap contributors";
+  }
+  L.circleMarker([h.lat,h.lon],{radius:8,color:"#ff9900",weight:4,fillColor:"#000",fillOpacity:1,pane:"lbl"}).addTo(rmap);
+  $("rvlink").href="/article.html?u="+encodeURIComponent("https://www.rainviewer.com/")+"&t=RainViewer&from="+encodeURIComponent(location.pathname+location.search);
+  return true;
+}
+function rshow(i){
+  if(!rframes.length)return;
+  rIdx=i%rframes.length;
+  rframes.forEach((f,k)=>f.layer.setOpacity(k===rIdx?0.8:0));
+  const f=rframes[rIdx],ago=Math.round((Date.now()/1000-f.time)/60);
+  $("rtime").textContent=tm(f.time*1000)+(ago>1?" ("+ago+" min ago)":"");
+}
+function ranimate(){
+  clearTimeout(ranim);if(!rshown||rframes.length<2)return;
+  ranim=setTimeout(()=>{rshow(rIdx+1);ranimate()},rIdx===rframes.length-1?HOLD_MS:ANIM_MS);
+}
+async function radarLoad(){
+  if(rbusy||!rshown||!radarInit())return;
+  rbusy=true;
+  try{
+    if(!rframes.length)rstat("Loading radar…");
+    const j=await (await fetch("https://api.rainviewer.com/public/weather-maps.json",{cache:"no-store"})).json();
+    const want=((j.radar&&j.radar.past)||[]).slice(-RADAR_FRAMES);
+    if(!want.length)throw new Error("no radar frames");
+    const have=new Set(rframes.map(f=>f.time));
+    for(const f of want){
+      if(have.has(f.time))continue;
+      const layer=L.tileLayer(`${j.host}${f.path}/512/{z}/{x}/{y}/2/1_1.png`,{pane:"rad",tileSize:512,zoomOffset:-1,maxNativeZoom:8,opacity:0});
+      layer.addTo(rmap);
+      await new Promise(res=>{layer.once("load",res);setTimeout(res,6000)});   // one frame at a time keeps us under the request limit
+      rframes.push({time:f.time,layer});rframes.sort((a,b)=>a.time-b.time);
+      if(rframes.length===1){rstat("");rshow(0)}
+      if(!rshown)break;
+    }
+    const keep=new Set(want.map(f=>f.time));
+    rframes=rframes.filter(f=>keep.has(f.time)||(rmap.removeLayer(f.layer),false));
+    rlast=Date.now();rstat("");rshow(rframes.length-1);ranimate();
+  }catch(e){
+    rstat(rframes.length?"":"Radar unavailable ("+(e.message||"no connection")+")");
+  }finally{rbusy=false}
+}
+function toggleRadar(){
+  rshown=!rshown;
+  $("hourscol").style.display=rshown?"none":"";$("radarcol").style.display=rshown?"flex":"none";
+  $("radarbtn").textContent=rshown?"Hours":"Radar";
+  if(rshown){if(radarInit()){rmap.invalidateSize();rmap.setView([(S.home||{}).lat||0,(S.home||{}).lon||0],(S.home||{}).radar_zoom||7);radarLoad();ranimate()}}
+  else clearTimeout(ranim);
+}
+$("radarbtn").onclick=toggleRadar;
+setInterval(()=>{if(rshown&&Date.now()-rlast>REFRESH_MS-5000)radarLoad()},30000);
 function step(n){const F=S.forecast,i=F.findIndex(d=>d.date===date)+n;if(i>=0&&i<F.length){date=F[i].date;history.replaceState(null,"","?date="+date+"&from="+encodeURIComponent(home));draw()}}
 $("prev").onclick=()=>step(-1);$("next").onclick=()=>step(1);
 async function poll(){try{S=await (await fetch("/api/state")).json();draw()}catch(e){}}

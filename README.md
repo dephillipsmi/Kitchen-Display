@@ -20,6 +20,7 @@ Also see Calendar section about links to calendars to be displayed.
 - `sketch/sketch.ino` - MCU side: reads Modulino Thermo and Distance, exposes them over the Bridge.
 - `python/main.py` - Linux side: sensors, calendar, weather, ISS passes, global alerts, data served to the pages through the WebUI brick (port 7000).
 - `python/config.json` - calendar link, OpenWeather key, home coordinates, sleep and wake settings.
+- `case/` - 3D-printable enclosures (STL files); see Cases below.
 - `esp32/boiler_sensor/` - ESP32 sketch (Wi-Fi, MCP9600) that serves the boiler pipe temperature over HTTP.
 - `host/screen_control.py` - runs on the board's desktop and powers the monitor off and on.
 - `assets/index.html` - Main display (Star Trek TNG LCARS style).
@@ -28,6 +29,7 @@ Also see Calendar section about links to calendars to be displayed.
 - `assets/weather.html` - detailed weather for a forecast day.
 - `dev/` - stand-ins for the UNO Q Arduino libraries and `run_dev.bat`, to run everything on a Windows PC (see Running on a Windows PC below). Not used on the UNO Q.
 - `assets/threats.html` - Global alert map (USGS, NASA EONET, GDACS, GDELT event files).
+- Live radar: the day weather page (`assets/weather.html`) has a **Radar** button on today's page that swaps the hourly list for a looping radar map centred on your location (last hour of 10-minute frames from the free RainViewer API, base map). RainViewer needs no key. The base map is OpenStreetMap's own tiles (darkened by the page) unless `carto_key` is set in config.json, in which case CARTO Dark Matter is used: CARTO now requires a free key (carto.com/basemaps/apikey, no account; do not set website restrictions on it, the page's origin is localhost). Keep the key in config.json, never in the repo. The free RainViewer tier stops at zoom 7 and allows 100 tile requests per minute per IP, so the frames load one after another (about 63 requests the first time, then one frame every 10 minutes) and the map is fixed rather than draggable. `radar_zoom` in config.json (default 7, up to 8 gives a blurrier close-up) sets the scale. The credit line links to RainViewer through the in-app viewer.
 - `assets/article.html` - shows a linked news or report page inside the app, under a bar with Back and Reload buttons (no new tabs on a touch screen). Returns to the alert map after 3 minutes (`RETURN_MS` at the top of its script) or when the screen goes to sleep. The page is embedded in a sandboxed frame that cannot navigate the screen or open tabs; before opening a link the app asks the site, from the board, whether it allows being embedded (`/api/linkinfo`, `python/linkcheck.py`; answers cached an hour). Sites that forbid it (`X-Frame-Options` or `frame-ancestors`, common on USGS and navy.mil) show a QR code to open the page on a phone instead; for the rest a QR code button is also in the bar. The QR generator is `segno` (BSD), bundled in `python/vendor/`. Only public web addresses are checked. Links to hosts listed in `blocked_link_hosts` (config.json, default `["metoc.navy.mil"]`, subdomains included) are not offered at all, because those sites refuse access even from a phone.
 
 ## Setup
@@ -89,6 +91,14 @@ An ESP32 reads a type K thermocouple through the Adafruit MCP9600 (I2C) and serv
 `calendar_urls` in `config.json` is a list; add as many calendars as you like and their events are merged. Each entry is a URL string or `{"name": "...", "url": "..."}`. If one calendar fails to load, its last good events stay on screen and the error shows in the calendar status; the others still update. The old single `calendar_url` setting still works.
 - **Apple:** share the calendar publicly and use the `webcal://` link.
 - **Google:** Google Calendar on the web, Settings, pick the calendar, Integrate calendar, copy **Secret address in iCal format** (ends in `basic.ics`). Anyone with that link can read the calendar, so keep it private. Google can take a while (sometimes hours) to reflect new events in this feed, so new Google events may appear later than Apple ones.
+
+## Cases
+All of the STL files are in the `case/` folder at the root of the repository.
+There are four different case options.
+1. uno_q_box_base.stl and uno_q_box_lid.stl put the q and both modulinos in the same box. There is no hole for an external wifi antenna.
+2. uno_q_box_base_v3.stl and uno_q_box_lid.stl put the q and modulinos in the same box, with a hole for an rm-sma wifi antenna.
+3. uno_q_box5_base.stl, uno_q_box5_lid.stl, and thermo_pod.stl. This moves the thermo modulino into a different enclosure so that it is not affected by heat given off by the q.
+4. feather-mcp9600-v2-box.stl and feather-mcp9600-v2-lid.stl. This holds the Adafruit feather and a thermocouple amplifier for measuring temperature at a second location.
 
 ## Notes
 - **Satellite tracking:** the **Satellite Tracking** button on the left opens `satellite.html` (the old `iss.html`). The button also shows the next *visible* ISS pass (naked-eye pass, sunlit ISS against a dark sky). Pick a satellite from the list on the left of the page to see its live position and ground track on the map, its az/el from home, the next overhead passes (above `sat_min_elevation`, default 10 degrees, in `config.json`) and every uplink, downlink, mode and callsign AMSAT lists for it. The list holds the amateur satellites from the [AMSAT satellite index](https://www.amsat.org/amateur-satellite-index) that are active and list both an uplink and a downlink, plus all the ISS entries (including SSTV, which has no uplink). Frequencies are in MHz exactly as AMSAT publishes them. Orbital data comes from CelesTrak and refreshes every 8 hours (cached in `python/data/sat_tles.txt`). To refresh the satellite list from AMSAT, run `python3 satellites.py --update` in `python/` and restart the app. A few new satellites that have only a provisional id (no NORAD number yet) are skipped by that command and print as "skipped"; they appear after the next update once they have a number.

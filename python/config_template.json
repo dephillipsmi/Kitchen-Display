@@ -20,6 +20,8 @@
   "sleep_enabled": true,
   "sleep_mode": "blank",
   "blocked_link_hosts": ["metoc.navy.mil"],
+  "radar_zoom": 7,
+  "carto_key": "",
   "wake_distance_mm": 1000,
   "sleep_after_seconds": 120
 }
