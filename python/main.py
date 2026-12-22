@@ -114,8 +114,12 @@ def weather_loop():
                                 "wind": cur["wind"]["speed"]}
             city = fc.get("city") or {}
             days = {}
+            # bucket days in the forecast location's own timezone, not the Q's system zone
+            tzoff = int(city.get("timezone", 0))
+            loc = timezone(timedelta(seconds=tzoff))
+            state["wx_tzoff"] = tzoff
             for it in fc["list"]:
-                t = datetime.fromtimestamp(it["dt"])
+                t = datetime.fromtimestamp(it["dt"], loc).replace(tzinfo=None)  # local wall time
                 d = t.date().isoformat()
                 x = days.setdefault(d, {"date": d, "hi": -999, "lo": 999, "icon": None, "hours": []})
                 x["hi"] = max(x["hi"], it["main"]["temp_max"])
@@ -155,6 +159,7 @@ def weather_loop():
 
 
 calendar_refresh = threading.Event()  # set by /api/refresh to reload the calendar right now
+
 
 def calendar_sources():
     """config.json: "calendar_urls": ["url", ...] or [{"name": "Family", "url": "..."}, ...].

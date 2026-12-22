@@ -70,6 +70,8 @@ let timer;function rearm(){clearTimeout(timer);if(RETURN_MS)timer=setTimeout(()=
 rearm();document.addEventListener("pointerdown",()=>{rearm();fetch("/api/wake").catch(()=>{})});
 const icon=c=>`https://openweathermap.org/img/wn/${c}@2x.png`;
 const P=s=>s.length===10?new Date(s+"T00:00:00"):new Date(s);
+const wxToday=()=>new Date(Date.now()+((S&&S.wx_tzoff)||0)*1000).toISOString().slice(0,10);   // today at the forecast location
+const tmz=ms=>{const d=new Date(ms+((S&&S.wx_tzoff)||0)*1000);let h=d.getUTCHours();const m=String(d.getUTCMinutes()).padStart(2,"0"),ap=h>=12?"PM":"AM";h=h%12||12;return h+":"+m+" "+ap};
 const tm=s=>new Date(s).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
 let S=null,date=q.get("date");
 function draw(){
@@ -77,10 +79,10 @@ function draw(){
   let i=F.findIndex(d=>d.date===date);if(i<0){i=0;date=F[0].date}
   const d=F[i],imp=true;
   $("prev").disabled=i===0;$("next").disabled=i===F.length-1;
-  const isToday=i===0&&P(d.date).toDateString()===new Date().toDateString();   // radar is live: only meaningful for today
+  const isToday=d.date===wxToday();   // radar is live: only meaningful for today
   $("radarbtn").disabled=!isToday;if(!isToday&&rshown)toggleRadar();
   $("day").textContent=P(d.date).toLocaleDateString([],{weekday:"long",month:"long",day:"numeric"});
-  $("sub").textContent=i===0&&P(d.date).toDateString()===new Date().toDateString()?"Today":"";
+  $("sub").textContent=d.date===wxToday()?"Today":"";
   $("hero").innerHTML=`<img src="${icon(d.icon)}"><div>${Math.round(d.hi)}° / ${Math.round(d.lo)}°<small>${d.desc||""}</small></div>`;
   const r=(a,b)=>`<div class="row"><span>${a}</span><span>${b}</span></div>`;
   let h=r("Chance of precipitation",Math.round((d.pop||0)*100)+"%");
@@ -88,8 +90,8 @@ function draw(){
   if(d.snow)h+=r("Snow expected",d.snow.toFixed(1)+" mm");
   h+=r("Peak wind",Math.round(d.wind));
   h+=r("Average humidity",Math.round(d.hum)+"%");
-  if(d.sunrise)h+=r("Sunrise",tm(d.sunrise*1000));
-  if(d.sunset)h+=r("Sunset",tm(d.sunset*1000));
+  if(d.sunrise)h+=r("Sunrise",tmz(d.sunrise*1000));
+  if(d.sunset)h+=r("Sunset",tmz(d.sunset*1000));
   $("sum").innerHTML=h;
   $("hours").innerHTML='<div class="h head"><span>Time</span><span></span><span>Temp</span><span>Sky</span><span>Precip</span><span>Wind</span></div>'+
     d.hours.map(x=>`<div class="h"><span class="t">${tm(x.time)}</span><img src="${icon(x.icon)}"><span class="t">${Math.round(x.temp)}°&nbsp;<span class="d">feels ${Math.round(x.feels)}°</span></span><span class="d" style="font-size:26px">${x.desc}</span><span>${Math.round((x.pop||0)*100)}%</span><span>${Math.round(x.wind)}${x.gust?" g"+Math.round(x.gust):""}</span></div>`).join("");
@@ -124,7 +126,7 @@ function rshow(i){
   rIdx=i%rframes.length;
   rframes.forEach((f,k)=>f.layer.setOpacity(k===rIdx?0.8:0));
   const f=rframes[rIdx],ago=Math.round((Date.now()/1000-f.time)/60);
-  $("rtime").textContent=tm(f.time*1000)+(ago>1?" ("+ago+" min ago)":"");
+  $("rtime").textContent=tmz(f.time*1000)+(ago>1?" ("+ago+" min ago)":"");
 }
 function ranimate(){
   clearTimeout(ranim);if(!rshown||rframes.length<2)return;
