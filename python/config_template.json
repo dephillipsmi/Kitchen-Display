@@ -19,6 +19,7 @@
   "calendar_refresh_seconds": 120,
   "sleep_enabled": true,
   "sleep_mode": "blank",
+  "blank_hosts": ["localhost", "127.0.0.1", "[::1]"],
   "blocked_link_hosts": ["metoc.navy.mil"],
   "radar_zoom": 7,
   "carto_key": "",
