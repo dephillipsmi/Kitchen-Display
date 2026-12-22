@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json")))
 
 state = {"temp": None, "hum": None, "dist": -1,
-         "weather": None, "forecast": [], "events": [], "calendar": None, "weather_status": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "sleep_mode": CFG.get("sleep_mode", "blank"), "updated": 0, "boiler": None}
+         "weather": None, "forecast": [], "events": [], "calendar": None, "weather_status": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "sleep_mode": CFG.get("sleep_mode", "blank"), "updated": 0, "boiler": None, "boiler_label": str(CFG.get("boiler_label", "Boiler"))[:24]}
 state["home"] = {"lat": CFG["lat"], "lon": CFG["lon"], "radar_zoom": CFG.get("radar_zoom", 7), "carto_key": CFG.get("carto_key", "")}
 
 last_seen = time.time()

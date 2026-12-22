@@ -15,6 +15,7 @@
   "units": "imperial",
   "boiler_url": "http://192.168.1.50/api/temp",
   "boiler_poll_seconds": 10,
+  "boiler_label": "Boiler",
   "popular_holidays": true,
   "calendar_refresh_seconds": 120,
   "sleep_enabled": true,
