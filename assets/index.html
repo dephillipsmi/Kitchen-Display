@@ -210,7 +210,7 @@ function drawToday(){
 }
 function drawWx(){
   const w=S.weather;if(!w)return;
-  $("wxnow").innerHTML=`<img src="${icon(w.icon)}"><div>${Math.round(w.temp)}°<small>${w.desc} · feels ${Math.round(w.feels)}° · wind ${Math.round(w.wind)}</small></div>`;
+  $("wxnow").innerHTML=`<img src="${icon(w.icon)}"><div>${Math.round(w.temp)}°<small>${esc(w.desc)} · feels ${Math.round(w.feels)}° · wind ${Math.round(w.wind)}</small></div>`;
   $("fc").innerHTML=S.forecast.map(f=>`<div class="fd" data-d="${f.date}">${P(f.date).toLocaleDateString([],{weekday:"short"})}<img src="${icon(f.icon)}">${Math.round(f.hi)}° / ${Math.round(f.lo)}°</div>`).join("");
 }
 function drawCalStatus(){

@@ -66,6 +66,7 @@ Tested sequence on the UNO Q (Xfce desktop with LightDM). Reboot after step 1 to
    The loop waits for the app's web server before Chromium starts.
 4. **Screen power (sleep when nobody is near, wake on approach).** The app decides when the screen should be off (nobody within `wake_distance_mm` for `sleep_after_seconds`), and a small helper on the board powers the monitor off and on. Copy the helper and its autostart entry:
    - **`sleep_mode` (config.json, default `"blank"`).** `blank`: when nobody is near, every page is covered by a black overlay (`assets/blank.js`, polling `/api/awake` twice a second) and the monitor stays on, so waking on approach or touch is instant; the helper only makes sure the monitor is on. `dpms`: the helper powers the monitor off and on (below). Use `dpms` only if your monitor wakes reliably; the one this was built for takes 8 to 14 s to come back after `force on` and sometimes needs a power cycle. In blank mode the backlight stays lit: turn the monitor's brightness down in its OSD if that glows too much at night.
+   - **`blank_hosts` (config.json, default `["localhost","127.0.0.1","[::1]"]`).** Only a browser that opened the app under one of these hostnames is blanked. A phone or laptop using the Q's network address or name is never covered. The kiosk browser must therefore open `http://localhost:PORT` (if it uses the Q's name instead, add that name to the list).
    ```
    cp host/screen_control.py ~/screen_control.py
    cp host/screen-control.desktop ~/.config/autostart/screen-control.desktop
@@ -99,6 +100,15 @@ There are four different case options.
 2. uno_q_box_base_v3.stl and uno_q_box_lid.stl put the q and modulinos in the same box, with a hole for an rm-sma wifi antenna.
 3. uno_q_box5_base.stl, uno_q_box5_lid.stl, and thermo_pod.stl. This moves the thermo modulino into a different enclosure so that it is not affected by heat given off by the q.
 4. feather-mcp9600-v2-box.stl and feather-mcp9600-v2-lid.stl. This holds the Adafruit feather and a thermocouple amplifier for measuring temperature at a second location.
+
+## Security notes
+
+- **The app has no login.** Anyone on the same network can open the Q's address, read `/api/state` (calendar events, home latitude and longitude, weather, alerts) and use the touch-wake and refresh endpoints. Keep the Q on your home network only: do not port-forward it, and put it on a guest or IoT network if your router offers one. Nothing secret is served: `config.json` and the API keys in it never leave the Q (only `carto_key`, a browser-side map key, is sent to the page).
+- **Link checks are public-only.** `/api/linkinfo` refuses private addresses and re-checks every redirect, so a web link cannot be used to reach other devices on your network.
+- **Back links stay on this site.** The `from=` parameter is accepted only as a path on this site.
+- **Leaflet is loaded from unpkg with a pinned integrity hash**; a changed file is refused by the browser. For a fully offline kiosk, copy Leaflet 1.9.4 into `assets/` and change the three `<script>`/`<link>` tags.
+- **Never put `config.json` or `esp32/boiler_sensor/secrets.h` in the repository or in a zip.** Both are git-ignored; `secrets.h` in a zip, if present, holds only placeholders.
+- The Python packages in `python/requirements.txt` are not pinned. Run `pip-audit -r python/requirements.txt` now and then.
 
 ## Notes
 - **Satellite tracking:** the **Satellite Tracking** button on the left opens `satellite.html` (the old `iss.html`). The button also shows the next *visible* ISS pass (naked-eye pass, sunlit ISS against a dark sky). Pick a satellite from the list on the left of the page to see its live position and ground track on the map, its az/el from home, the next overhead passes (above `sat_min_elevation`, default 10 degrees, in `config.json`) and every uplink, downlink, mode and callsign AMSAT lists for it. The list holds the amateur satellites from the [AMSAT satellite index](https://www.amsat.org/amateur-satellite-index) that are active and list both an uplink and a downlink, plus all the ISS entries (including SSTV, which has no uplink). Frequencies are in MHz exactly as AMSAT publishes them. Orbital data comes from CelesTrak and refreshes every 8 hours (cached in `python/data/sat_tles.txt`). To refresh the satellite list from AMSAT, run `python3 satellites.py --update` in `python/` and restart the app. A few new satellites that have only a provisional id (no NORAD number yet) are skipped by that command and print as "skipped"; they appear after the next update once they have a number.

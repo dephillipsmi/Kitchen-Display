@@ -43,7 +43,8 @@ html,body{margin:0;height:100%;background:#000;color:var(--text);font-family:var
 const RETURN_MS=180000;                       // return to the alerts page after this long without a touch on the bar
 const $=id=>document.getElementById(id);
 const q=new URLSearchParams(location.search);
-const url=q.get("u")||"",from=q.get("from")||"/threats.html?from=/";
+const safeFrom=(s,d)=>/^\/(?![\/\\])\S*$/.test(s||"")?s:d;   // same-site paths only: no javascript: or other-site links
+const url=q.get("u")||"",from=safeFrom(q.get("from"),"/threats.html?from=/");
 let deadline=Date.now()+RETURN_MS;
 function leave(){location.href=from;}
 $("back").onclick=leave;

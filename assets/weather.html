@@ -4,8 +4,8 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">   <!-- OpenStreetMap's tile servers require a Referer -->
 <title>Planetary Conditions</title>
 <link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <style>
 :root{--or:#ff9900;--pk:#cc99cc;--bl:#9999ff;--sa:#ff9966;--pe:#ffcc99;--rd:#cc6666;--tx:#ffcc99;
 --font:"Antonio","Arial Narrow","Impact",sans-serif}
@@ -64,12 +64,14 @@ html,body{margin:0;height:100%;background:#000;color:var(--tx);font-family:var(-
 <script>
 const $=id=>document.getElementById(id);
 const q=new URLSearchParams(location.search);
-const home=q.get("from")||"/";$("back").href=home;
+const safeFrom=(s,d)=>/^\/(?![\/\\])\S*$/.test(s||"")?s:d;   // same-site paths only: no javascript: or other-site links
+const home=safeFrom(q.get("from"),"/");$("back").href=home;
 const RETURN_MS=90000;                 // back to the main page after this long without a tap; 0 = never
 let timer;function rearm(){clearTimeout(timer);if(RETURN_MS)timer=setTimeout(()=>location.href=home,RETURN_MS)}
 rearm();document.addEventListener("pointerdown",()=>{rearm();fetch("/api/wake").catch(()=>{})});
 const icon=c=>`https://openweathermap.org/img/wn/${c}@2x.png`;
 const P=s=>s.length===10?new Date(s+"T00:00:00"):new Date(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const wxToday=()=>new Date(Date.now()+((S&&S.wx_tzoff)||0)*1000).toISOString().slice(0,10);   // today at the forecast location
 const tmz=ms=>{const d=new Date(ms+((S&&S.wx_tzoff)||0)*1000);let h=d.getUTCHours();const m=String(d.getUTCMinutes()).padStart(2,"0"),ap=h>=12?"PM":"AM";h=h%12||12;return h+":"+m+" "+ap};
 const tm=s=>new Date(s).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
@@ -83,7 +85,7 @@ function draw(){
   $("radarbtn").disabled=!isToday;if(!isToday&&rshown)toggleRadar();
   $("day").textContent=P(d.date).toLocaleDateString([],{weekday:"long",month:"long",day:"numeric"});
   $("sub").textContent=d.date===wxToday()?"Today":"";
-  $("hero").innerHTML=`<img src="${icon(d.icon)}"><div>${Math.round(d.hi)}° / ${Math.round(d.lo)}°<small>${d.desc||""}</small></div>`;
+  $("hero").innerHTML=`<img src="${icon(d.icon)}"><div>${Math.round(d.hi)}° / ${Math.round(d.lo)}°<small>${esc(d.desc)}</small></div>`;
   const r=(a,b)=>`<div class="row"><span>${a}</span><span>${b}</span></div>`;
   let h=r("Chance of precipitation",Math.round((d.pop||0)*100)+"%");
   if(d.rain)h+=r("Rain expected",d.rain.toFixed(1)+" mm");
@@ -94,7 +96,7 @@ function draw(){
   if(d.sunset)h+=r("Sunset",tmz(d.sunset*1000));
   $("sum").innerHTML=h;
   $("hours").innerHTML='<div class="h head"><span>Time</span><span></span><span>Temp</span><span>Sky</span><span>Precip</span><span>Wind</span></div>'+
-    d.hours.map(x=>`<div class="h"><span class="t">${tm(x.time)}</span><img src="${icon(x.icon)}"><span class="t">${Math.round(x.temp)}°&nbsp;<span class="d">feels ${Math.round(x.feels)}°</span></span><span class="d" style="font-size:26px">${x.desc}</span><span>${Math.round((x.pop||0)*100)}%</span><span>${Math.round(x.wind)}${x.gust?" g"+Math.round(x.gust):""}</span></div>`).join("");
+    d.hours.map(x=>`<div class="h"><span class="t">${tm(x.time)}</span><img src="${icon(x.icon)}"><span class="t">${Math.round(x.temp)}°&nbsp;<span class="d">feels ${Math.round(x.feels)}°</span></span><span class="d" style="font-size:26px">${esc(x.desc)}</span><span>${Math.round((x.pop||0)*100)}%</span><span>${Math.round(x.wind)}${x.gust?" g"+Math.round(x.gust):""}</span></div>`).join("");
 }
 // ---- live radar (RainViewer public API: last ~2 h of 10-minute frames, no key; free tier max zoom 7, 100 requests/min) ----
 const RADAR_FRAMES=7,ANIM_MS=650,HOLD_MS=2200,REFRESH_MS=300000;   // 7 frames = the last hour; frames are loaded one after another (rate limit)

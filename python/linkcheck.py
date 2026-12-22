@@ -34,6 +34,24 @@ def public_host(host):
     return True
 
 
+class NonPublic(Exception):
+    pass
+
+
+class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+    """Every redirect hop must also be a public web address (a public site must not be able to bounce
+    this device onto the home network)."""
+    def __init__(self, allow_private=False):
+        self.allow_private = allow_private
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        u = urllib.parse.urlparse(newurl)
+        if u.scheme not in ("http", "https") or not u.hostname or \
+                (not self.allow_private and not public_host(u.hostname)):
+            raise NonPublic(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def judge(headers):
     """(framable, reason) from response headers."""
     xfo = (headers.get("X-Frame-Options") or "").strip()
@@ -61,16 +79,18 @@ def check(url, allow_private=False, timeout=6):
         return hit[1]
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "text/html,*/*"})
     try:
-        r = urllib.request.urlopen(req, timeout=timeout)
+        r = urllib.request.build_opener(_SafeRedirect(allow_private)).open(req, timeout=timeout)
         status, headers = r.status, r.headers
         r.close()
+    except NonPublic:
+        return {"ok": False, "framable": False, "reason": "the link redirects to a non-public address"}
     except urllib.error.HTTPError as e:
         status, headers = e.code, e.headers
     except Exception as e:
         # not cached: the network may just be down; the page then tries the frame anyway
         return {"ok": False, "framable": None, "reason": "cannot reach the site (%s)" % (getattr(e, "reason", None) or e)}
     framable, why = judge(headers)
-    if status >= 400:
+    if status >= 300:
         # some sites refuse a script but serve a real browser: unknown, so the page tries the frame
         out = {"ok": False, "framable": None, "reason": "the site answered HTTP %d to this device" % status}
     else:
