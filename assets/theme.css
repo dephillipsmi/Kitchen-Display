@@ -1,0 +1,208 @@
+/* ============================================================================================
+   theme.css - the look of every page (colors, shapes, fonts and buttons) in one place.
+
+   HOW IT WORKS
+   - Every page (index, weather, satellite, threats, article) loads this file first.
+   - Section 1 defines the "trek" theme (the default, the look the display has always had) as CSS
+     variables on :root. Section 2 defines other themes, each one only a block of overrides.
+   - Which theme is used is set by "theme" in python/config.json ("trek", "slate" or "soft").
+     To preview one without changing the config, add ?theme=slate to a page address.
+   - Sections 3 to 6 are the rules that USE the variables: page base, bars and blocks, panels, and
+     buttons. To change how a theme looks, change its variables; to change the shape of one kind of
+     thing for every theme, change its rule.
+
+   MAKING A NEW THEME
+   Copy the "slate" block in section 2, rename it ([data-theme="mine"]), change the values you want,
+   and set "theme": "mine" in config.json. Any variable you leave out is taken from "trek".
+
+   What is NOT here: the page layouts (grid sizes, font sizes, positions) stay in each page, and
+   the alert category colors (the pin colors for Conflict, Earthquake, Storm...) and weather icons
+   are set in assets/threats.html (TYPES) and by OpenWeather.
+   ============================================================================================ */
+
+
+/* ============================== 1. THE DEFAULT THEME: "trek" ============================== */
+:root{
+  /* ---- Palette: the six block colors. The names are historic; the colors are not fixed. ---- */
+  --or:#ff9900;   /* PRIMARY color: elbow, side blocks, calendar buttons, today's cell, list bars, accent text */
+  --pk:#cc99cc;   /* SECONDARY: title bar, section labels, secondary text, "selected" buttons */
+  --bl:#9999ff;   /* TERTIARY: section labels, calendar day edge, segment buttons, end caps */
+  --sa:#ff9966;   /* WARM extra: room temperature block, Today button, Radar button */
+  --pe:#ffcc99;   /* LIGHT: highlight text, pressed-button fill, selected-day outline */
+  --rd:#cc6666;   /* ALERT block on the home page (Global Alerts link) */
+
+  /* ---- Text ---- */
+  --tx:#ffcc99;   /* normal text on the dark background */
+  --dim:#cc99cc;  /* quiet text: captions, row labels, map attribution */
+  --on:#000;      /* text drawn ON the colored blocks and buttons (must contrast with the palette) */
+
+  /* ---- Surfaces ---- */
+  --bg:#000;                  /* page background */
+  --panel:#0d0a14;            /* dark cells behind text: calendar days, agenda rows, weather rows, filter chips, radar map backdrop */
+  --card:rgba(0,0,0,.85);     /* floating panels drawn over the maps (satellite and alerts pages) */
+  --press:#2a1f33;            /* fill while a forecast day or the current-weather block is being pressed */
+  --off-bg:#3a2e44;           /* disabled button: fill */
+  --off-fg:#6d5a75;           /* disabled button: text */
+  --rule:#2b3644;             /* thin divider lines in lists */
+
+  /* ---- Type ---- */
+  --font:"Antonio","Arial Narrow","Impact",sans-serif;   /* the font for everything (Antonio is fetched from Google Fonts when online) */
+  --case:uppercase;           /* text-transform for everything: uppercase, none or capitalize */
+  --spacing:.04em;            /* letter spacing for everything */
+
+  /* ---- Shapes of bars and blocks (border-radius values: top-left top-right bottom-right bottom-left) ---- */
+  --r-elbow:60px 0 0 0;       /* the big orange elbow at the top left of the home and weather pages */
+  --r-bar:0 40px 40px 0;      /* title bar and the blue end cap at the top right */
+  --r-foot:0 0 0 40px;        /* the orange block at the bottom left of the footer strip */
+  --r-foot-end:0 0 40px 0;    /* the blue block at the bottom right of the footer strip */
+  --r-label:0 24px 24px 0;    /* section labels ("Agenda", "Hourly"...) */
+  --r-block:0;                /* the side blocks on the home and weather pages */
+  --r-panel:0 30px 30px 0;    /* floating panels and map popups on the satellite and alerts pages */
+  --panel-edge:14px;          /* width of the colored bar on the left edge of those panels (0 for none) */
+  --r-chip:0 16px 16px 0;     /* alert category chips */
+  --r-tag:0 0 0 20px;         /* the time label in the corner of the radar map */
+  --r-press:10px;             /* highlight shape of a pressed forecast day */
+
+  /* ---- Shapes of buttons ---- */
+  --r-btn:22px;               /* calendar bar buttons (Prev, Next, Month, Week, Today...) */
+  --r-btn-sm:14px;            /* the small "Today" chip inside a calendar heading */
+  --r-tab:0 28px 28px 0;      /* the large buttons on the article page (Back, Reload, QR code) */
+  --r-back:0 24px 24px 0;     /* the Back button on the satellite and alerts pages */
+  --r-list:0 18px 18px 0;     /* satellite names in the satellite list */
+  --r-seg:0 14px 14px 0;      /* filter buttons on the alerts page (Hours, Miles...) */
+  --r-link:10px;              /* the "Read the article" link buttons in alert popups */
+
+  /* ---- Button colors (any color or variable) ---- */
+  --btn-bg:var(--or);         /* normal button fill */
+  --btn-fg:var(--on);         /* normal button text */
+  --btn-press:var(--pe);      /* fill while pressed */
+  --btn-seg:var(--bl);        /* calendar view buttons (Month/Week) when not selected */
+  --btn-seg-on:var(--pk);     /* ... and when selected */
+  --btn-alt:var(--sa);        /* the highlighted extra button (Today on the calendar, Radar on weather) */
+  --btn-alt2:var(--pk);       /* the second style on the article page (QR code, Show page) */
+  --btn-chip:var(--panel);    /* filter and list buttons on the alerts page: unselected fill */
+  --btn-chip-fg:var(--tx);    /*   ... and their text */
+  --btn-weight:700;           /* button text weight */
+
+  /* ---- Aliases used by the satellite, alerts and article pages (these just point at the palette) ---- */
+  --text:var(--tx);           /* body text on those pages */
+  --accent:var(--or);         /* headings, selected items, Back button, links */
+  --track:var(--bl);          /* the satellite's ground track on the map */
+
+  /* ---- Maps ---- */
+  --sat-ocean:#07122e;  --sat-land:#6a5aa0;  --sat-edge:rgba(255,204,153,.35);   /* satellite map: sea, default land, coastline */
+  --thr-ocean:#000;     --thr-land:#1a1226;  --thr-edge:#7a5f8a;                 /* alerts map: sea, land, coastline */
+  /* land colors on the satellite map by region (it tints by latitude) */
+  --land-ice:#e6dcf5;  --land-desert:#c98a4b;  --land-tropic:#7a6ab8;
+  --land-temperate:#6a5aa0;  --land-boreal:#5a4d90;  --land-aus:#d9a066;
+}
+
+
+/* ============================== 2. OTHER THEMES ============================== */
+
+/* "slate": a flat dark blue look with rounded corners, a plain system font and normal-case text. */
+[data-theme="slate"]{
+  --or:#4fb3ff;  --pk:#8fa0b3;  --bl:#3d6a99;  --sa:#ffb84f;  --pe:#cfe6ff;  --rd:#ff5c5c;
+  --tx:#eef2f6;  --dim:#8fa0b3;  --on:#0b1118;
+  --bg:#10151c;  --panel:#1d2733;  --card:rgba(16,21,28,.9);  --press:#2a3646;
+  --off-bg:#2a3340;  --off-fg:#5b6878;  --rule:#2b3644;
+  --font:system-ui,"Segoe UI",sans-serif;  --case:none;  --spacing:0;
+  --r-elbow:28px 0 0 0;  --r-bar:0 18px 18px 0;  --r-foot:0 0 0 28px;  --r-foot-end:0 0 18px 0;  --r-label:10px;  --r-block:12px;
+  --r-panel:16px;  --panel-edge:0;  --r-chip:10px;  --r-tag:0 0 0 12px;  --r-press:10px;
+  --r-btn:12px;  --r-btn-sm:10px;  --r-tab:14px;  --r-back:14px;  --r-list:10px;  --r-seg:10px;  --r-link:10px;
+  --btn-weight:600;
+  --sat-ocean:#14406a;  --sat-land:#4f7f45;  --sat-edge:rgba(255,255,255,.28);
+  --thr-ocean:#0b1118;  --thr-land:#1f2b3a;  --thr-edge:#3a4b60;
+  --land-ice:#eef3f6;  --land-desert:#cdb06f;  --land-tropic:#3f8a4a;
+  --land-temperate:#6f9a4f;  --land-boreal:#4d7a5c;  --land-aus:#c9955a;
+  --track:#ffb84f;
+}
+
+/* "soft": the same shapes, font and layout as "trek" with muted pastel colors on a deep plum-gray
+   background instead of saturated colors on pure black. Only colors are set here, so every shape,
+   the font and the button styles are inherited from "trek". Text on every colored block has a
+   contrast ratio of at least 5.8:1. */
+[data-theme="soft"]{
+  --or:#e8b48a;  /* soft apricot (primary) */
+  --pk:#c9a9cc;  /* dusty mauve */
+  --bl:#9fb3d9;  /* soft periwinkle */
+  --sa:#e9a99b;  /* soft coral */
+  --pe:#f0dcc4;  /* cream */
+  --rd:#d98c8c;  /* muted rose */
+  --tx:#eadfd2;  --dim:#b3a6b8;  --on:#2a2430;      /* warm off-white text, dusty quiet text, dark plum on colored blocks */
+  --bg:#14121a;  --panel:#1d1a25;  --card:rgba(20,18,26,.88);  --press:#2b2636;
+  --off-bg:#2c2833;  --off-fg:#6f6877;  --rule:#2e2a38;
+  --track:#9fb3d9;
+  --sat-ocean:#18223a;  --sat-land:#8f86b5;  --sat-edge:rgba(240,220,196,.30);
+  --thr-ocean:#14121a;  --thr-land:#252033;  --thr-edge:#6b5f80;
+  --land-ice:#efe8f5;  --land-desert:#d9b48a;  --land-tropic:#8f9fcf;
+  --land-temperate:#8f86b5;  --land-boreal:#7a739f;  --land-aus:#deb68e;
+}
+
+
+/* ============================== 3. PAGE BASE (every page) ============================== */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:var(--font);
+  text-transform:var(--case);letter-spacing:var(--spacing)}
+.nocur,.nocur *{cursor:none!important}   /* hides the mouse pointer on the kiosk (set by the pages while idle) */
+
+
+/* ============================== 4. BARS AND BLOCKS (home and weather pages) ============================== */
+#elbow{background:var(--or);border-radius:var(--r-elbow);color:var(--on)}   /* top-left elbow */
+#title{background:var(--pk);color:var(--on);border-radius:var(--r-bar)}      /* title bar with the clock or date */
+.cap{background:var(--bl);border-radius:var(--r-bar)}                        /* end cap, top right */
+.footcap{border-radius:var(--r-foot)}                                        /* bottom-left footer block */
+.footend{border-radius:var(--r-foot-end)}                                    /* bottom-right footer block */
+.blk{background:var(--or);color:var(--on);border-radius:var(--r-block)}      /* side blocks (room temp, boiler, links) */
+.blk.pk{background:var(--pk)}.blk.bl{background:var(--bl)}.blk.sa{background:var(--sa)}.blk.pe{background:var(--pe)}
+.lab{background:var(--bl);color:var(--on);border-radius:var(--r-label)}      /* section labels */
+.lab.o{background:var(--or)}.lab.p{background:var(--pk)}
+.blk:active{background:var(--btn-press)}                                      /* a side block used as a button: pressed */
+.blk:disabled{background:var(--off-bg);color:var(--off-fg)}                   /* ... and disabled (Radar on a future day) */
+#rtime{border-radius:var(--r-tag)}                                            /* time label on the radar map */
+.fd{border-radius:var(--r-press)}.fd:active,#wxnow:active{background:var(--press)}   /* pressed forecast day / current weather */
+
+
+/* ============================== 5. PANELS (satellite and alerts pages, over the map) ==============================
+   These pages have class="mappage" on <body>, so these rules do not touch the home page's own .panel. */
+.mappage .panel{background:var(--card);border-radius:var(--r-panel);border-left:var(--panel-edge) solid var(--accent)}
+.mappage .leaflet-popup-content-wrapper{background:var(--card);color:var(--text);border-radius:var(--r-panel);
+  border-left:var(--panel-edge) solid var(--accent);font-family:var(--font)}
+.mappage .leaflet-popup-tip{background:var(--card)}
+.chip{background:var(--panel);border-radius:var(--r-chip)}                    /* alert category chips */
+
+
+/* ============================== 6. BUTTONS ============================== */
+
+/* 6a. Home page calendar bar (Prev, Next, Month, Week, Today, Refresh...) */
+#cbar button{background:var(--btn-bg);color:var(--btn-fg);border:0;border-radius:var(--r-btn);
+  height:46px;min-width:70px;padding:0 20px;font:inherit;font-size:26px;font-weight:var(--btn-weight);
+  text-transform:inherit;letter-spacing:inherit;cursor:pointer}
+#cbar button:active{background:var(--btn-press)}
+#cbar button:disabled{background:var(--off-bg);color:var(--off-fg);cursor:default}
+#cbar .seg{background:var(--btn-seg)}                /* Month / Week, not selected */
+#cbar .seg.on{background:var(--btn-seg-on)}          /* ... selected */
+#cbar #bToday{background:var(--btn-alt)}
+#todaybtn{background:var(--bg);color:var(--or);border:0;border-radius:var(--r-btn-sm);   /* "Today" chip in the calendar heading */
+  padding:0 16px;font:inherit;font-size:inherit;text-transform:inherit;cursor:pointer}
+
+/* 6b. Article page (the bar across the top, and the "Try showing it here" button) */
+#bar button,.tryframe{font:inherit;font-size:26px;text-transform:inherit;letter-spacing:inherit;font-weight:var(--btn-weight);
+  color:var(--btn-fg);background:var(--btn-bg);border:0;border-radius:var(--r-tab);padding:0 30px;height:56px;cursor:pointer}
+#bar button.alt,.tryframe{background:var(--btn-alt2)}
+.tryframe{font-size:24px;height:auto;padding:10px 28px}
+
+/* 6c. Back button (satellite and alerts pages) */
+.mappage #back{background:var(--btn-bg);color:var(--btn-fg);border-radius:var(--r-back);text-decoration:none;font-weight:var(--btn-weight)}
+
+/* 6d. Satellite list on the satellite page */
+.sb{background:var(--dim);color:var(--on);border:0;border-radius:var(--r-list);font:inherit;font-size:24px;
+  text-transform:inherit;letter-spacing:inherit;cursor:pointer}
+.sb.on{background:var(--accent)}                    /* the satellite being tracked */
+.sb:active{filter:brightness(1.3)}
+
+/* 6e. Alerts page: filter buttons (Hours, Miles, Reset filters) and the popup link buttons */
+.seg button,#freset{font:inherit;font-size:18px;text-transform:inherit;letter-spacing:inherit;color:var(--btn-chip-fg);
+  background:var(--btn-chip);border:2px solid transparent;border-radius:var(--r-seg);padding:6px 14px;cursor:pointer}
+.seg button.on{background:var(--accent);color:var(--on);font-weight:700}        /* the chosen value */
+.pl a{background:var(--accent);color:var(--on);border-radius:var(--r-link);text-decoration:none;font-weight:var(--btn-weight)}
