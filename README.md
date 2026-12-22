@@ -30,6 +30,7 @@ Also see Calendar section about links to calendars to be displayed.
 - `dev/` - stand-ins for the UNO Q Arduino libraries and `run_dev.bat`, to run everything on a Windows PC (see Running on a Windows PC below). Not used on the UNO Q.
 - `assets/threats.html` - Global alert map (USGS, NASA EONET, GDACS, GDELT event files).
 - Live radar: the day weather page (`assets/weather.html`) has a **Radar** button on today's page that swaps the hourly list for a looping radar map centred on your location (last hour of 10-minute frames from the free RainViewer API, base map). RainViewer needs no key. The base map is OpenStreetMap's own tiles (darkened by the page) unless `carto_key` is set in config.json, in which case CARTO Dark Matter is used: CARTO now requires a free key (carto.com/basemaps/apikey, no account; do not set website restrictions on it, the page's origin is localhost). Keep the key in config.json, never in the repo. The free RainViewer tier stops at zoom 7 and allows 100 tile requests per minute per IP, so the frames load one after another (about 63 requests the first time, then one frame every 10 minutes) and the map is fixed rather than draggable. `radar_zoom` in config.json (default 7, up to 8 gives a blurrier close-up) sets the scale. The credit line links to RainViewer through the in-app viewer.
+- `assets/theme.css` - the look of every page in one place: colors, shapes, fonts and button styles, as commented variables (see Themes below). `assets/theme.js` applies the theme chosen in `config.json`.
 - `assets/article.html` - shows a linked news or report page inside the app, under a bar with Back and Reload buttons (no new tabs on a touch screen). Returns to the alert map after 3 minutes (`RETURN_MS` at the top of its script) or when the screen goes to sleep. The page is embedded in a sandboxed frame that cannot navigate the screen or open tabs; before opening a link the app asks the site, from the board, whether it allows being embedded (`/api/linkinfo`, `python/linkcheck.py`; answers cached an hour). Sites that forbid it (`X-Frame-Options` or `frame-ancestors`, common on USGS and navy.mil) show a QR code to open the page on a phone instead; for the rest a QR code button is also in the bar. The QR generator is `segno` (BSD), bundled in `python/vendor/`. Only public web addresses are checked. Links to hosts listed in `blocked_link_hosts` (config.json, default `["metoc.navy.mil"]`, subdomains included) are not offered at all, because those sites refuse access even from a phone.
 
 ## Setup
@@ -100,6 +101,12 @@ There are four different case options.
 2. uno_q_box_base_v3.stl and uno_q_box_lid.stl put the q and modulinos in the same box, with a hole for an rm-sma wifi antenna.
 3. uno_q_box5_base.stl, uno_q_box5_lid.stl, and thermo_pod.stl. This moves the thermo modulino into a different enclosure so that it is not affected by heat given off by the q.
 4. feather-mcp9600-v2-box.stl and feather-mcp9600-v2-lid.stl. This holds the Adafruit feather and a thermocouple amplifier for measuring temperature at a second location.
+
+## Themes
+
+All colors, corner shapes, fonts and button styles are in `assets/theme.css`, and every item in it is commented with what it controls. Set `"theme"` in `config.json` (restart the app, then reload the page): `trek` (the default, the Star Trek look), `slate` (flat dark blue, rounded corners, plain font) or `soft` (the trek layout and shapes in muted pastel colors on a deep plum-gray background). To preview a theme without changing the config, add `?theme=slate` to a page address (for example `http://localhost:7000/?theme=slate`).
+
+To make your own: copy the `[data-theme="slate"]` block in `theme.css`, rename it, change the values, and set `"theme"` to that name. Anything you leave out is taken from `trek`. To change one button style for every theme, edit the rules in section 6 of `theme.css`. The alert category colors (`TYPES` in `assets/threats.html`) are not part of the theme.
 
 ## Security notes
 
