@@ -562,7 +562,8 @@ ui.expose_api("GET", "/api/state", lambda: state)
 def awake_status():
     """Small and fast: polled twice a second by assets/blank.js for the black-screen sleep."""
     return {"awake": state["awake"], "sleep_mode": state["sleep_mode"],
-            "blank_hosts": CFG.get("blank_hosts", ["localhost", "127.0.0.1", "[::1]"])}
+            "blank_hosts": CFG.get("blank_hosts", ["localhost", "127.0.0.1", "[::1]"]),
+            "theme": CFG.get("theme", "trek")}
 
 
 ui.expose_api("GET", "/api/awake", awake_status)
