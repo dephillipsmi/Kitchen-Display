@@ -12,7 +12,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json")))
 
 state = {"temp": None, "hum": None, "dist": -1,
-         "weather": None, "forecast": [], "events": [], "calendar": None, "weather_status": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "sleep_mode": CFG.get("sleep_mode", "blank"), "updated": 0, "boiler": None, "boiler_label": str(CFG.get("boiler_label", "Boiler"))[:24]}
+         "weather": None, "forecast": [], "events": [], "calendar": None, "weather_status": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "sleep_mode": CFG.get("sleep_mode", "blank"), "updated": 0, "boiler": None, "boiler_label": str(CFG.get("boiler_label", "Boiler"))[:24],
+         "precip_unit": "in" if CFG.get("units", "imperial") == "imperial" else "mm"}
 state["home"] = {"lat": CFG["lat"], "lon": CFG["lon"], "radar_zoom": CFG.get("radar_zoom", 7), "carto_key": CFG.get("carto_key", "")}
 
 last_seen = time.time()
@@ -118,6 +119,8 @@ def weather_loop():
             tzoff = int(city.get("timezone", 0))
             loc = timezone(timedelta(seconds=tzoff))
             state["wx_tzoff"] = tzoff
+            # OpenWeather reports rain and snow in millimetres whatever "units" is; use inches for imperial
+            mm = 1 / 25.4 if state["precip_unit"] == "in" else 1.0
             for it in fc["list"]:
                 t = datetime.fromtimestamp(it["dt"], loc).replace(tzinfo=None)  # local wall time
                 d = t.date().isoformat()
@@ -131,14 +134,14 @@ def weather_loop():
                                    "desc": it["weather"][0]["description"], "pop": it.get("pop", 0),
                                    "wind": it["wind"]["speed"], "gust": it["wind"].get("gust"),
                                    "hum": it["main"]["humidity"], "clouds": it.get("clouds", {}).get("all"),
-                                   "rain": (it.get("rain") or {}).get("3h", 0),
-                                   "snow": (it.get("snow") or {}).get("3h", 0)})
+                                   "rain": round((it.get("rain") or {}).get("3h", 0) * mm, 3),
+                                   "snow": round((it.get("snow") or {}).get("3h", 0) * mm, 3)})
             out = list(days.values())[:5]
             for k, x in enumerate(out):  # day summary for the detail page
                 h = x["hours"]
                 x["pop"] = max(i["pop"] for i in h)
-                x["rain"] = sum(i["rain"] for i in h)
-                x["snow"] = sum(i["snow"] for i in h)
+                x["rain"] = round(sum(i["rain"] for i in h), 3)
+                x["snow"] = round(sum(i["snow"] for i in h), 3)
                 x["wind"] = max(i["wind"] for i in h)
                 x["hum"] = sum(i["hum"] for i in h) / len(h)
                 # the forecast feed gives one sunrise/sunset; later days are shifted by whole days
@@ -559,14 +562,53 @@ ui = WebUI()
 ui.expose_api("GET", "/api/state", lambda: state)
 
 
+IMAGE_DIR = os.path.join(os.path.dirname(HERE), "assets", "images")
+IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".avif", ".svg")
+_img_cache = [0.0, []]
+
+
+def image_files():
+    """Picture files in assets/images (names only, sorted, re-read at most every 5 s)."""
+    now = time.time()
+    if now - _img_cache[0] > 5:
+        try:
+            names = [n for n in os.listdir(IMAGE_DIR)
+                     if not n.startswith(".") and n.lower().endswith(IMAGE_EXTS)
+                     and os.path.isfile(os.path.join(IMAGE_DIR, n))]
+        except OSError:
+            names = []
+        _img_cache[:] = [now, sorted(names, key=str.lower)]
+    return _img_cache[1]
+
+
+def effective_sleep_mode():
+    """"images" with no picture files falls back to "blank"."""
+    mode = state["sleep_mode"]
+    return "blank" if mode == "images" and not image_files() else mode
+
+
+def image_seconds():
+    try:
+        return min(3600.0, max(2.0, float(CFG.get("image_seconds", 15))))
+    except (TypeError, ValueError):
+        return 15.0
+
+
 def awake_status():
     """Small and fast: polled twice a second by assets/blank.js for the black-screen sleep."""
-    return {"awake": state["awake"], "sleep_mode": state["sleep_mode"],
+    return {"awake": state["awake"], "sleep_mode": effective_sleep_mode(),
+            "image_seconds": image_seconds(),
             "blank_hosts": CFG.get("blank_hosts", ["localhost", "127.0.0.1", "[::1]"]),
             "theme": CFG.get("theme", "trek")}
 
 
+def image_list():
+    """The slideshow pictures, fetched by assets/blank.js when the sleep slideshow starts."""
+    return {"images": image_files()}
+
+
 ui.expose_api("GET", "/api/awake", awake_status)
+ui.expose_api("GET", "/api/images", image_list)
 
 def link_info(u: str = ""):
     """Can this page be shown inside the app, and a QR code for it (assets/article.html)."""

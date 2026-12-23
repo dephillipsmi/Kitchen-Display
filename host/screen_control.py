@@ -16,7 +16,7 @@ Switch events are always printed (with the app state), so a log file shows what 
 If a touch (or any input) wakes the monitor while the app says "asleep", it tells the app
 (/api/wake) so the sleep timer restarts. If the app can't be reached, the monitor is left ON.
 
-If the app's config says "sleep_mode": "blank" (the default), the page itself goes black when nobody is near and
+If the app's config says "sleep_mode": "blank" (the default) or "images", the page itself goes black (or shows pictures) when nobody is near and
 this script never switches the monitor off; it only makes sure the monitor is ON (waking it if something put it
 to sleep). "sleep_mode": "dpms" gives the behaviour above.
 
@@ -241,7 +241,7 @@ def tick(ctx):
     try:
         st = get("/api/state")
         awake, dist = bool(st.get("awake", True)), st.get("dist")
-        if st.get("sleep_mode") == "blank":
+        if st.get("sleep_mode") in ("blank", "images"):
             ctx["cursor"].set(not awake)   # pointer hidden while the page is black
             awake = True                   # the page blanks itself; the monitor stays on
         else:

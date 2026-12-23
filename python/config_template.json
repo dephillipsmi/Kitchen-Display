@@ -21,6 +21,7 @@
   "sleep_enabled": true,
   "theme": "trek",
   "sleep_mode": "blank",
+  "image_seconds": 15,
   "blank_hosts": ["localhost", "127.0.0.1", "[::1]"],
   "blocked_link_hosts": ["metoc.navy.mil"],
   "radar_zoom": 7,

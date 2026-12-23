@@ -83,8 +83,9 @@ function draw(){
   $("hero").innerHTML=`<img src="${icon(d.icon)}"><div>${Math.round(d.hi)}° / ${Math.round(d.lo)}°<small>${esc(d.desc)}</small></div>`;
   const r=(a,b)=>`<div class="row"><span>${a}</span><span>${b}</span></div>`;
   let h=r("Chance of precipitation",Math.round((d.pop||0)*100)+"%");
-  if(d.rain)h+=r("Rain expected",d.rain.toFixed(1)+" mm");
-  if(d.snow)h+=r("Snow expected",d.snow.toFixed(1)+" mm");
+  const pf=v=>S.precip_unit==="in"?(v<0.005?"<0.01":v.toFixed(2))+" in":v.toFixed(1)+" mm";   // unit follows "units" in config.json
+  if(d.rain)h+=r("Rain expected",pf(d.rain));
+  if(d.snow)h+=r("Snow expected",pf(d.snow));
   h+=r("Peak wind",Math.round(d.wind));
   h+=r("Average humidity",Math.round(d.hum)+"%");
   if(d.sunrise)h+=r("Sunrise",tmz(d.sunrise*1000));
