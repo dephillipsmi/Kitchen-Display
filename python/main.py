@@ -62,6 +62,87 @@ def fetch_json(url):
         return json.load(r)
 
 
+# "boiler_history_file" in config.json can move the history somewhere else (absolute path, or relative to python/).
+BOILER_HIST_FILE = os.path.join(HERE, str(CFG.get("boiler_history_file") or os.path.join("data", "boiler_history.json")))
+boiler_hist = []                       # [[unix time, temperature in the display units], ...], oldest first
+boiler_hist_lock = threading.Lock()
+
+
+def boiler_hist_hours():
+    return min(max(float(CFG.get("boiler_history_hours", 48)), 1), 168)
+
+
+def boiler_hist_load():
+    """Read the saved history (so a restart does not empty the graph) and drop what is too old."""
+    try:
+        with open(BOILER_HIST_FILE) as f:
+            pts = json.load(f)
+        cutoff = time.time() - boiler_hist_hours() * 3600
+        with boiler_hist_lock:
+            boiler_hist[:] = [[float(t), float(v)] for t, v in pts if t >= cutoff]
+        print("boiler history: loaded %d points from %s" % (len(boiler_hist), BOILER_HIST_FILE))
+    except FileNotFoundError:
+        print("boiler history: no saved file yet (%s)" % BOILER_HIST_FILE)
+    except Exception as e:
+        print("boiler history not loaded:", e)
+
+
+def boiler_hist_save(quiet=True):
+    try:
+        os.makedirs(os.path.dirname(BOILER_HIST_FILE), exist_ok=True)
+        with boiler_hist_lock:
+            data = list(boiler_hist)
+        tmp = BOILER_HIST_FILE + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(data, f)
+        os.replace(tmp, BOILER_HIST_FILE)      # whole file or nothing, even if the power fails mid-write
+        if not quiet:
+            print("boiler history: saved %d points to %s" % (len(data), BOILER_HIST_FILE))
+    except Exception as e:
+        print("boiler history not saved:", e)
+
+
+_prev_handlers = {}
+
+
+def _save_on_exit(signum=None, frame=None):
+    """Reloading or stopping the app sends SIGTERM: write the history first so the last minutes are not lost."""
+    boiler_hist_save(quiet=False)
+    prev = _prev_handlers.get(signum)
+    if callable(prev):
+        prev(signum, frame)
+    elif signum is not None:
+        raise SystemExit(0)
+
+
+try:
+    import atexit, signal
+    atexit.register(_save_on_exit)
+    for _sig in (signal.SIGTERM, signal.SIGINT):
+        _prev_handlers[_sig] = signal.getsignal(_sig)
+        signal.signal(_sig, _save_on_exit)
+except Exception as _e:                      # not the main thread, or no signal support: periodic saves still work
+    print("boiler history: no save-on-exit:", _e)
+
+
+def boiler_hist_add(samples):
+    """Add one graph point: the mean of the (time, temperature) samples taken since the last point."""
+    now = sum(t for t, _ in samples) / len(samples)          # at the middle of the interval it covers
+    temp = sum(v for _, v in samples) / len(samples)
+    with boiler_hist_lock:
+        boiler_hist.append([round(now, 1), round(float(temp), 1)])
+        cutoff = now - boiler_hist_hours() * 3600
+        while boiler_hist and boiler_hist[0][0] < cutoff:
+            boiler_hist.pop(0)
+
+
+def boiler_history():
+    with boiler_hist_lock:
+        pts = list(boiler_hist)
+    return {"points": pts, "hours": boiler_hist_hours(), "unit": "F" if CFG.get("units", "imperial") == "imperial" else "C",
+            "label": state.get("boiler_label", "Boiler"), "every": max(10, int(CFG.get("boiler_history_seconds", 60)))}
+
+
 def boiler_loop():
     """Polls the ESP32 boiler sensor (esp32/boiler_sensor) at config "boiler_url" for the hot-water
     pipe temperature. Disabled when boiler_url is empty. One missed poll keeps the last value;
@@ -72,6 +153,10 @@ def boiler_loop():
     every = CFG.get("boiler_poll_seconds", 10)
     imperial = CFG.get("units", "imperial") == "imperial"
     last_good_t = 0
+    hist_every = max(10, int(CFG.get("boiler_history_seconds", 60)))   # one graph point per this many seconds
+    last_saved = time.time()                                       # first periodic save one interval from now
+    window = []                                                   # good readings since the last graph point
+    boiler_hist_load()
     state["boiler"] = {"temp": None, "ok": False, "updated": 0, "error": "waiting for sensor"}
     while True:
         try:
@@ -81,12 +166,20 @@ def boiler_loop():
             last_good_t = time.time()
             state["boiler"] = {"temp": d["temp_f"] if imperial else d["temp_c"], "ok": True,
                                "updated": last_good_t, "error": None}
+            if window and last_good_t - window[0][0] >= hist_every:   # interval complete: save the mean of its readings
+                boiler_hist_add(window)
+                window = []
+            window.append((last_good_t, state["boiler"]["temp"]))
+            if last_good_t - last_saved >= 300:        # to disk every 5 minutes (flash wear), and on exit
+                boiler_hist_save(quiet=False)
+                last_saved = last_good_t
         except Exception as e:
             msg = "%s: %s" % (type(e).__name__, e)
             b = dict(state["boiler"])
             b["error"] = msg
             if time.time() - last_good_t > 60:
                 b["ok"] = False
+                window = []                                       # sensor lost: do not average across the outage
             state["boiler"] = b
             print("boiler error:", msg)
         time.sleep(every)
@@ -750,6 +843,7 @@ def refresh_weather():
 
 
 ui.expose_api("GET", "/api/station", lambda: station)
+ui.expose_api("GET", "/api/boiler_history", boiler_history)
 ui.expose_api("GET", "/api/refresh", refresh_calendar)
 ui.expose_api("GET", "/api/refresh_weather", refresh_weather)
 ui.expose_api("GET", "/api/wake", wake)

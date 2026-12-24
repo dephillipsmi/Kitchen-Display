@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boiler Temperature</title>
+<link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="theme.css"><script src="theme.js"></script>
+<style>
+#app{display:grid;grid-template-columns:230px 1fr;grid-template-rows:110px 1fr 40px;gap:8px;height:100%;padding:14px}
+#elbow{display:flex;align-items:flex-end;justify-content:flex-end;padding:8px 14px;font-size:30px;font-weight:700}
+#title{font-size:44px;font-weight:700;display:flex;align-items:center;justify-content:space-between;padding:0 24px}
+#side{display:flex;flex-direction:column;gap:8px}
+.blk{font-size:26px;font-weight:700;padding:6px 12px;text-align:right;display:flex;align-items:flex-end;justify-content:flex-end;border:0;font-family:inherit;text-transform:inherit;letter-spacing:inherit;text-decoration:none;cursor:pointer}
+.blk.big{flex:1;cursor:default}
+.stat{flex:none;height:96px;flex-direction:column;align-items:flex-end;justify-content:space-between;cursor:default}
+.stat small{font-size:15px;font-weight:400}.stat span{font-size:44px;line-height:1}
+#main{display:flex;flex-direction:column;min-height:0;padding:6px 8px;gap:8px}
+#chart{flex:1;min-height:0;background:var(--panel);border-left:10px solid var(--bl);position:relative}
+#chart svg{position:absolute;inset:0;width:100%;height:100%}
+#msg{font-size:24px;text-align:center;color:var(--rd);min-height:30px}
+.gl{stroke:var(--rule);stroke-width:1}.gd{stroke:var(--pk);stroke-width:1.5}
+.ax{fill:var(--dim);font-size:20px;font-family:var(--font)}
+.tline{fill:none;stroke:var(--or);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+</style></head>
+<body>
+<div id="app">
+ <div id="elbow">BOILER</div>
+ <div id="title"><span id="name">Boiler</span><span id="sub" style="font-size:28px"></span></div>
+ <div id="side">
+  <a class="blk" id="back" href="/" style="height:70px;background:var(--bl)">Back</a>
+  <div class="blk stat" style="background:var(--or)"><small>Now</small><span id="now">--</span></div>
+  <div class="blk stat" style="background:var(--pk)"><small>High</small><span id="hi">--</span></div>
+  <div class="blk stat" style="background:var(--sa)"><small>Low</small><span id="lo">--</span></div>
+  <div class="blk big" style="background:var(--pe)"></div>
+ </div>
+ <div id="main">
+  <div id="chart"><svg id="svg" preserveAspectRatio="none"></svg></div>
+  <div id="msg"></div>
+ </div>
+ <div style="grid-column:1/3;display:flex;gap:8px"><div class="footcap" style="flex:0 0 230px;background:var(--or)"></div><div style="flex:1;background:var(--pk)"></div><div class="footend" style="width:90px;background:var(--bl)"></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const safeFrom=(s,d)=>/^\/(?![\/\\])\S*$/.test(s||"")?s:d;   // same-site paths only: no javascript: or other-site links
+const home=safeFrom(new URLSearchParams(location.search).get("from"),"/");$("back").href=home;
+const RETURN_MS=90000;                 // back to the main page after this long without a tap; 0 = never
+let timer;function rearm(){clearTimeout(timer);if(RETURN_MS)timer=setTimeout(()=>location.href=home,RETURN_MS)}
+rearm();document.addEventListener("pointerdown",()=>{rearm();fetch("/api/wake").catch(()=>{})});
+const NS="http://www.w3.org/2000/svg",z=n=>String(n).padStart(2,"0");
+const hm=d=>d.getHours()%12===0?"12"+(d.getHours()<12?"a":"p"):(d.getHours()%12)+(d.getHours()<12?"a":"p");
+const day=d=>d.toLocaleDateString([],{weekday:"short"});
+let D=null;
+function draw(){
+  const svg=$("svg"),box=$("chart").getBoundingClientRect(),W=Math.round(box.width),H=Math.round(box.height);
+  svg.setAttribute("viewBox","0 0 "+W+" "+H);
+  const pts=(D&&D.points)||[];
+  const unit="\u00b0";
+  $("name").textContent=(D&&D.label||"Boiler")+" temperature";$("sub").textContent="last "+(D?D.hours:48)+" hours";
+  document.title=$("name").textContent;
+  if(!pts.length){svg.innerHTML="";$("msg").textContent=D?"No readings saved yet":"";["now","hi","lo"].forEach(i=>$(i).textContent="--");return}
+  const vals=pts.map(p=>p[1]);
+  let mn=Math.min(...vals),mx=Math.max(...vals);
+  const pad=Math.max((mx-mn)*.1,2);mn=Math.floor((mn-pad)/5)*5;mx=Math.ceil((mx+pad)/5)*5;     // y range on 5-degree lines
+  const nowT=Date.now()/1000,span=(D.hours||48)*3600,t0=nowT-span;
+  const L=70,R=20,T=16,B=50,x=t=>L+(t-t0)/span*(W-L-R),y=v=>T+(1-(v-mn)/(mx-mn))*(H-T-B);
+  let g="";
+  const step=(mx-mn)>60?20:(mx-mn)>30?10:5;
+  for(let v=mn;v<=mx;v+=step)g+=`<line class="gl" x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${L-8}" y="${y(v)+7}" text-anchor="end">${v}${unit}</text>`;
+  // time grid: a line every 6 hours (labelled), a stronger one at each midnight (labelled with the day)
+  const first=new Date(t0*1000);first.setMinutes(0,0,0);first.setHours(Math.ceil((first.getHours()+(t0*1000>first.getTime()?1:0))/6)*6);
+  for(let d=first;d.getTime()/1000<=nowT;d=new Date(d.getTime()+6*3600e3)){
+    const X=x(d.getTime()/1000),mid=d.getHours()===0;
+    g+=`<line class="${mid?"gd":"gl"}" x1="${X}" x2="${X}" y1="${T}" y2="${H-B}"/><text class="ax" x="${X}" y="${H-B+24}" text-anchor="middle">${mid?day(d):hm(d)}</text>`;
+    if(mid)g+=`<text class="ax" x="${X}" y="${H-B+44}" text-anchor="middle">${d.toLocaleDateString([],{month:"short",day:"numeric"})}</text>`;
+  }
+  // the line, broken where readings are missing (more than 3 sample intervals apart)
+  const gap=Math.max((D.every||60)*3.5,300);   // seconds; at least 5 minutes so a changed sample interval does not break the line
+  let path="",pen=false,prev=null;
+  for(const p of pts){const X=x(p[0]),Y=y(p[1]);const join=pen&&p[0]-prev<=gap;path+=(join?"L":"M")+X.toFixed(1)+" "+Y.toFixed(1)+" "+(join?"":"l0 .01 ");pen=true;prev=p[0]}
+  g+=`<path class="tline" d="${path}"/>`;
+  const last=pts[pts.length-1];g+=`<circle cx="${x(last[0])}" cy="${y(last[1])}" r="6" fill="var(--pe)"/>`;
+  svg.innerHTML=g;
+  $("now").textContent=Math.round(last[1])+unit;$("hi").textContent=Math.round(Math.max(...vals))+unit;$("lo").textContent=Math.round(Math.min(...vals))+unit;
+  const age=nowT-last[0];$("msg").textContent=age>600?"No reading for "+Math.round(age/60)+" minutes: boiler sensor offline?":"";
+}
+async function poll(){try{D=await (await fetch("/api/boiler_history")).json();draw()}catch(e){$("msg").textContent="No connection to the display app"}}
+poll();setInterval(poll,60000);addEventListener("resize",draw);
+</script><script>
+(function(){var t,b=document.documentElement;b.classList.add("nocur");
+document.addEventListener("pointermove",function(e){if(e.pointerType&&e.pointerType!=="mouse")return;
+b.classList.remove("nocur");clearTimeout(t);t=setTimeout(function(){b.classList.add("nocur")},3000)});})();
+</script>
+<script src="blank.js"></script>
+</body></html>
