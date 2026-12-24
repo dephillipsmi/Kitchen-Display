@@ -1,4 +1,4 @@
-import csv, io, json, os, re, subprocess, threading, time, urllib.error, urllib.request, urllib.parse, zipfile
+import csv, html, io, json, os, re, ssl, subprocess, threading, time, urllib.error, urllib.request, urllib.parse, zipfile
 from datetime import datetime, date, timedelta, timezone
 
 import holidays
@@ -13,6 +13,7 @@ CFG = json.load(open(os.path.join(HERE, "config.json")))
 
 state = {"temp": None, "hum": None, "dist": -1,
          "weather": None, "forecast": [], "events": [], "calendar": None, "weather_status": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "sleep_mode": CFG.get("sleep_mode", "blank"), "updated": 0, "boiler": None, "boiler_label": str(CFG.get("boiler_label", "Boiler"))[:24],
+         "station_enabled": bool(str(CFG.get("station_url", "")).strip()),
          "precip_unit": "in" if CFG.get("units", "imperial") == "imperial" else "mm"}
 state["home"] = {"lat": CFG["lat"], "lon": CFG["lon"], "radar_zoom": CFG.get("radar_zoom", 7), "carto_key": CFG.get("carto_key", "")}
 
@@ -88,6 +89,120 @@ def boiler_loop():
                 b["ok"] = False
             state["boiler"] = b
             print("boiler error:", msg)
+        time.sleep(every)
+
+
+STATION_UNITS = {"\u2109": "\u00b0F", "\u2103": "\u00b0C"}          # the station sends the one-character F and C symbols
+# A reading is shown with an arrow once it changes by more than this much per hour (up or down), by units.
+# Override or extend with "station_trend": {"MPH": 2, ...} in config.json.
+STATION_TREND = {"\u00b0F": 1.0, "\u00b0C": 0.6, "%RH": 3.0, "MPH": 1.5, "Degrees": 15.0, "Volts": 0.1}
+station = {"enabled": False, "ok": False, "rows": [], "updated": 0, "error": "waiting for station",
+           "label": str(CFG.get("station_label", "Weather Station"))[:32]}
+
+
+def station_text(v):
+    """Station text can arrive with HTML entities in it (&#8457; or &deg;F, even double encoded); decode them
+    to real characters here. The page escapes everything it shows, so decoded text is safe."""
+    v = str(v if v is not None else "")
+    for _ in range(3):
+        d = html.unescape(v)
+        if d == v:
+            break
+        v = d
+    return v
+
+
+def station_rows(data):
+    """Turn the station's JSON list into display rows: name, reading, units, trend (up/down/flat/None).
+    The station's "slope" is the fitted change per x unit, and x is minutes (config "station_slope_seconds"
+    says how many seconds one x unit is; default 60). Channels without a slope (rain totals) get no arrow."""
+    if isinstance(data, dict) and str(data.get("status", "")).lower() == "error":
+        raise RuntimeError("station: " + str(data.get("message") or "unspecified error"))   # {"status":"error","message":"..."}
+    if not isinstance(data, list):
+        raise ValueError("station reply is not a list")
+    per_h = 3600.0 / float(CFG.get("station_slope_seconds", 60))
+    limits = dict(STATION_TREND)
+    limits.update(CFG.get("station_trend", {}))
+    rows = []
+    for c in data:
+        if not isinstance(c, dict) or "reading" not in c:
+            continue
+        u = station_text(c.get("units"))
+        for sym, txt in STATION_UNITS.items():       # the one-character F and C symbols become degree sign + letter
+            u = u.replace("\u00b0" + sym, sym).replace(sym + txt[-1], sym).replace(sym, txt)
+        trend = None
+        if isinstance(c.get("slope"), (int, float)):
+            lim = limits.get(u)
+            rate = c["slope"] * per_h
+            trend = "flat" if not lim or abs(rate) < lim else ("up" if rate > 0 else "down")
+        rows.append({"name": station_text(c.get("channelname", "?"))[:48], "reading": c["reading"], "units": str(u)[:12],
+                     "trend": trend, "time": str(c.get("timestamp", ""))[:19]})
+    if not rows:
+        raise ValueError("station reply has no readings")
+    return rows
+
+
+def station_loop():
+    """Polls the weather station's JSON API (config "station_url" and "station_key") and serves the rows
+    to station.html through /api/station. The key is added to the request here and never sent to the page.
+    Disabled when station_url is empty."""
+    url = str(CFG.get("station_url", "")).strip()
+    if not url:
+        return
+    key = str(CFG.get("station_key", ""))
+    if url.split(":", 1)[0].lower() not in ("http", "https"):
+        station.update(enabled=True, ok=False, error="station_url must start with http:// or https://")
+        return
+    headers = {"User-Agent": "kitchen-display", "Accept": "application/json"}
+    if "{key}" in url:
+        url = url.replace("{key}", urllib.parse.quote(key, safe=""))
+    elif key and CFG.get("station_key_header"):
+        headers[str(CFG["station_key_header"])] = key
+    elif key:
+        sep = "&" if "?" in url else "?"
+        url += sep + urllib.parse.urlencode({CFG.get("station_key_param", "apikey"): key})
+    # Self-signed certificate: "station_cafile" names the station's certificate (PEM) so it is trusted and
+    # pinned; "station_insecure_tls": true skips certificate checking for this one connection instead.
+    ctx = None
+    if url.lower().startswith("https"):
+        if CFG.get("station_insecure_tls"):
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+        elif CFG.get("station_cafile"):
+            ctx = ssl.create_default_context(cafile=os.path.join(HERE, CFG["station_cafile"]))
+    every = max(10, int(CFG.get("station_poll_seconds", 60)))
+    station["enabled"] = True
+    while True:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=15, context=ctx) as r:
+                raw = r.read(1000000)
+                info = "HTTP %s, %s, %d bytes" % (r.status, r.headers.get("Content-Type", "no content type"), len(raw))
+            text = raw.decode("utf-8-sig", "replace")
+            if CFG.get("station_debug"):               # "station_debug": true prints every reply
+                print("station reply (%s): %s" % (info, text[:2000].replace(key, "***") if key else text[:2000]))
+            try:
+                data = json.loads(text)
+            except ValueError as e:
+                # Show what came back: an empty body, an HTML login or error page, a redirect target, etc.
+                shown = text[:500].replace(key, "***") if key else text[:500]
+                print("station reply is not JSON (%s): %r" % (info, shown))
+                raise ValueError("reply is not JSON (%s): %s" % (info, shown[:60] or "empty body"))
+            rows = station_rows(data)
+            station.update(ok=True, rows=rows, updated=time.time(), error=None)
+        except Exception as e:
+            msg = ("%s: %s" % (type(e).__name__, e))
+            if isinstance(e, urllib.error.HTTPError):    # an error status may still carry the station's JSON message
+                try:
+                    d = json.loads(e.read(4096))
+                    if isinstance(d, dict) and d.get("message"):
+                        msg = "station: %s (HTTP %s)" % (d["message"], e.code)
+                except Exception:
+                    pass
+            if key:
+                msg = msg.replace(key, "***").replace(urllib.parse.quote(key, safe=""), "***")
+            station.update(ok=False, error=msg[:120])
+            print("station error:", msg)
         time.sleep(every)
 
 
@@ -634,6 +749,7 @@ def refresh_weather():
     return {"ok": True}
 
 
+ui.expose_api("GET", "/api/station", lambda: station)
 ui.expose_api("GET", "/api/refresh", refresh_calendar)
 ui.expose_api("GET", "/api/refresh_weather", refresh_weather)
 ui.expose_api("GET", "/api/wake", wake)
@@ -642,7 +758,7 @@ for _e in sat_tracker.catalog:
     ui.expose_api("GET", "/api/sat/" + _e["id"], sat_handler(_e["id"]))
 
 
-for fn in (sensor_loop, boiler_loop, weather_loop, calendar_loop, pass_loop, start_alerts, holiday_loop,
+for fn in (sensor_loop, boiler_loop, station_loop, weather_loop, calendar_loop, pass_loop, start_alerts, holiday_loop,
            sat_tracker.tle_loop):
     threading.Thread(target=fn, daemon=True).start()
 
