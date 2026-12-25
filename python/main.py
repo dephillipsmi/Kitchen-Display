@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json")))
 
 state = {"temp": None, "hum": None, "dist": -1,
-         "weather": None, "forecast": [], "events": [], "calendar": None, "weather_status": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "sleep_mode": CFG.get("sleep_mode", "blank"), "updated": 0, "boiler": None, "boiler_label": str(CFG.get("boiler_label", "Boiler"))[:24],
+         "weather": None, "forecast": [], "events": [], "calendar": None, "weather_status": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "sleep_mode": CFG.get("sleep_mode", "blank"), "updated": 0, "boiler": None, "furnace": None, "boiler_label": str(CFG.get("boiler_label", "Boiler"))[:24],
          "station_enabled": bool(str(CFG.get("station_url", "")).strip()),
          "precip_unit": "in" if CFG.get("units", "imperial") == "imperial" else "mm"}
 state["home"] = {"lat": CFG["lat"], "lon": CFG["lon"], "radar_zoom": CFG.get("radar_zoom", 7), "carto_key": CFG.get("carto_key", "")}
@@ -182,6 +182,40 @@ def boiler_loop():
                 window = []                                       # sensor lost: do not average across the outage
             state["boiler"] = b
             print("boiler error:", msg)
+        time.sleep(every)
+
+
+FURNACE_MODES = {"heat": "Heating", "cool": "Cooling", "fan": "Fan only", "idle": "Idle", "conflict": "Heat+AC!"}
+
+
+def furnace_loop():
+    """Polls the furnace monitor ESP32 (esp32/furnace_monitor) at config "furnace_url" (http://<ip>/api/status)
+    for what the heating and cooling system is doing now. Disabled when furnace_url is empty. One missed poll keeps
+    the last value; after 60 s without a good reply the display says offline."""
+    url = CFG.get("furnace_url", "").strip()
+    if not url:
+        return
+    every = max(2, int(CFG.get("furnace_poll_seconds", 5)))
+    last_good_t = 0
+    state["furnace"] = {"mode": None, "text": "waiting", "ok": False, "updated": 0, "error": "waiting for monitor"}
+    while True:
+        try:
+            d = fetch_json(url)
+            mode = str(d.get("mode", ""))
+            if not d.get("ok"):
+                text = "Starting"                      # the monitor is still settling after power-up
+            else:
+                text = FURNACE_MODES.get(mode, mode[:16] or "?")
+            last_good_t = time.time()
+            state["furnace"] = {"mode": mode, "text": text, "ok": bool(d.get("ok")), "updated": last_good_t, "error": None}
+        except Exception as e:
+            msg = "%s: %s" % (type(e).__name__, e)
+            f = dict(state["furnace"])
+            f["error"] = msg
+            if time.time() - last_good_t > 60:
+                f.update(ok=False, mode=None, text="Offline")
+            state["furnace"] = f
+            print("furnace error:", msg)
         time.sleep(every)
 
 
@@ -852,7 +886,7 @@ for _e in sat_tracker.catalog:
     ui.expose_api("GET", "/api/sat/" + _e["id"], sat_handler(_e["id"]))
 
 
-for fn in (sensor_loop, boiler_loop, station_loop, weather_loop, calendar_loop, pass_loop, start_alerts, holiday_loop,
+for fn in (sensor_loop, boiler_loop, furnace_loop, station_loop, weather_loop, calendar_loop, pass_loop, start_alerts, holiday_loop,
            sat_tracker.tle_loop):
     threading.Thread(target=fn, daemon=True).start()
 
