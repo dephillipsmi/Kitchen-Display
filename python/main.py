@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json")))
 
 state = {"temp": None, "hum": None, "dist": -1,
-         "weather": None, "forecast": [], "events": [], "calendar": None, "weather_status": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "sleep_mode": CFG.get("sleep_mode", "blank"), "updated": 0, "boiler": None, "furnace": None, "boiler_label": str(CFG.get("boiler_label", "Boiler"))[:24],
+         "weather": None, "forecast": [], "events": [], "calendar": None, "weather_status": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "sleep_mode": CFG.get("sleep_mode", "blank"), "updated": 0, "boiler": None, "furnace": None, "furnace_label": str(CFG.get("furnace_label", "Furnace"))[:24], "boiler_label": str(CFG.get("boiler_label", "Boiler"))[:24],
          "station_enabled": bool(str(CFG.get("station_url", "")).strip()),
          "precip_unit": "in" if CFG.get("units", "imperial") == "imperial" else "mm"}
 state["home"] = {"lat": CFG["lat"], "lon": CFG["lon"], "radar_zoom": CFG.get("radar_zoom", 7), "carto_key": CFG.get("carto_key", "")}
@@ -108,6 +108,8 @@ _prev_handlers = {}
 def _save_on_exit(signum=None, frame=None):
     """Reloading or stopping the app sends SIGTERM: write the history first so the last minutes are not lost."""
     boiler_hist_save(quiet=False)
+    if CFG.get("furnace_url", "").strip():
+        furnace_hist_save(quiet=False)
     prev = _prev_handlers.get(signum)
     if callable(prev):
         prev(signum, frame)
@@ -141,6 +143,63 @@ def boiler_history():
         pts = list(boiler_hist)
     return {"points": pts, "hours": boiler_hist_hours(), "unit": "F" if CFG.get("units", "imperial") == "imperial" else "C",
             "label": state.get("boiler_label", "Boiler"), "every": max(10, int(CFG.get("boiler_history_seconds", 60)))}
+
+
+# Furnace history: one record per "furnace_history_seconds": [unix time, heat s, cool s, fan s, idle s, conflict s],
+# the seconds the monitor reported each mode during that interval. Saved like the boiler history.
+FURNACE_HIST_FILE = os.path.join(HERE, str(CFG.get("furnace_history_file") or os.path.join("data", "furnace_history.json")))
+furnace_hist = []
+furnace_hist_lock = threading.Lock()
+FURNACE_KEYS = ("heat", "cool", "fan", "idle", "conflict")
+
+
+def furnace_hist_hours():
+    return min(max(float(CFG.get("furnace_history_hours", 48)), 1), 168)
+
+
+def furnace_hist_load():
+    try:
+        with open(FURNACE_HIST_FILE) as f:
+            recs = json.load(f)
+        cutoff = time.time() - furnace_hist_hours() * 3600
+        with furnace_hist_lock:
+            furnace_hist[:] = [[float(r[0])] + [float(v) for v in r[1:6]] for r in recs if r[0] >= cutoff]
+        print("furnace history: loaded %d points from %s" % (len(furnace_hist), FURNACE_HIST_FILE))
+    except FileNotFoundError:
+        print("furnace history: no saved file yet (%s)" % FURNACE_HIST_FILE)
+    except Exception as e:
+        print("furnace history not loaded:", e)
+
+
+def furnace_hist_save(quiet=True):
+    try:
+        os.makedirs(os.path.dirname(FURNACE_HIST_FILE), exist_ok=True)
+        with furnace_hist_lock:
+            data = list(furnace_hist)
+        tmp = FURNACE_HIST_FILE + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(data, f)
+        os.replace(tmp, FURNACE_HIST_FILE)
+        if not quiet:
+            print("furnace history: saved %d points to %s" % (len(data), FURNACE_HIST_FILE))
+    except Exception as e:
+        print("furnace history not saved:", e)
+
+
+def furnace_hist_add(t, secs):
+    """secs: seconds in each of FURNACE_KEYS during the interval that ends at t."""
+    with furnace_hist_lock:
+        furnace_hist.append([round(t, 1)] + [round(secs[k], 1) for k in FURNACE_KEYS])
+        cutoff = t - furnace_hist_hours() * 3600
+        while furnace_hist and furnace_hist[0][0] < cutoff:
+            furnace_hist.pop(0)
+
+
+def furnace_history():
+    with furnace_hist_lock:
+        pts = list(furnace_hist)
+    return {"points": pts, "hours": furnace_hist_hours(), "every": max(10, int(CFG.get("furnace_history_seconds", 60))),
+            "label": state.get("furnace_label", "Furnace"), "keys": list(FURNACE_KEYS)}
 
 
 def boiler_loop():
@@ -196,7 +255,13 @@ def furnace_loop():
     if not url:
         return
     every = max(2, int(CFG.get("furnace_poll_seconds", 5)))
+    hist_every = max(10, int(CFG.get("furnace_history_seconds", 60)))
     last_good_t = 0
+    last_saved = time.time()
+    secs = {k: 0.0 for k in FURNACE_KEYS}                  # seconds per mode since the last history record
+    interval_start = 0.0
+    prev_t = 0.0
+    furnace_hist_load()
     state["furnace"] = {"mode": None, "text": "waiting", "ok": False, "updated": 0, "error": "waiting for monitor"}
     while True:
         try:
@@ -206,8 +271,23 @@ def furnace_loop():
                 text = "Starting"                      # the monitor is still settling after power-up
             else:
                 text = FURNACE_MODES.get(mode, mode[:16] or "?")
-            last_good_t = time.time()
-            state["furnace"] = {"mode": mode, "text": text, "ok": bool(d.get("ok")), "updated": last_good_t, "error": None}
+            now = time.time()
+            if d.get("ok") and mode in secs:
+                if not interval_start or now - prev_t > 3 * every + 10:    # first reading, or after an outage: new interval
+                    secs = {k: 0.0 for k in FURNACE_KEYS}
+                    interval_start = now
+                else:
+                    secs[mode] += now - prev_t                            # time since the last good reading, in this mode
+                    if now - interval_start >= hist_every:
+                        furnace_hist_add(now, secs)
+                        secs = {k: 0.0 for k in FURNACE_KEYS}
+                        interval_start = now
+                prev_t = now
+                if now - last_saved >= 300:
+                    furnace_hist_save(quiet=False)
+                    last_saved = now
+            last_good_t = now
+            state["furnace"] = {"mode": mode, "text": text, "ok": bool(d.get("ok")), "updated": now, "error": None}
         except Exception as e:
             msg = "%s: %s" % (type(e).__name__, e)
             f = dict(state["furnace"])
@@ -878,6 +958,7 @@ def refresh_weather():
 
 ui.expose_api("GET", "/api/station", lambda: station)
 ui.expose_api("GET", "/api/boiler_history", boiler_history)
+ui.expose_api("GET", "/api/furnace_history", furnace_history)
 ui.expose_api("GET", "/api/refresh", refresh_calendar)
 ui.expose_api("GET", "/api/refresh_weather", refresh_weather)
 ui.expose_api("GET", "/api/wake", wake)
