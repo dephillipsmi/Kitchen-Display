@@ -165,3 +165,12 @@ Requirements: Windows 11 and Python 3.14 installed with the `py` launcher (the d
 4. Environment variables: `KD_PORT` (default 7000), `KD_HOST` (default 127.0.0.1; use 0.0.0.0 to open it from a phone or Docker host), `KD_ASSETS`.
 5. The monitor sleep helper `host/screen_control.py` is Linux-only and is not used on a PC. The first run downloads about 17 MB of planetary data and the satellite orbit data into `python/data/`.
 6. Docker or a Linux VM: same steps (`pip install -r python/requirements.txt -r dev/requirements-dev.txt`, `PYTHONPATH=../dev python main.py` from `python/`), with `KD_HOST=0.0.0.0` and port 7000 published.
+
+## Today in history
+
+A block under Global Alerts shows one line from today's "On this day" list and changes entry every 12 seconds. Tap it to open `history.html`, which lists the whole day (year on the left, event on the right) and returns to the main screen after 90 seconds.
+
+- The list comes from Wikipedia's "On this day" feed (`api.wikimedia.org`, free, no key), the editors' selected events for today's date. The Q needs internet access to that host.
+- It is fetched once per day (just after midnight, or at start-up) and saved to `python/data/history.json`. If the feed is unreachable the saved copy is used for the same day. An older day's list is never shown as today's; the block hides and the app retries every 10 minutes.
+- Config keys (all optional): `history_enabled` (default `true`; `false` hides the block and does no fetching), `history_max_items` (default 12, 1 to 30; the page drops entries that do not fit), `history_file` (moves the saved copy), `history_url` (another feed; `{mm}` and `{dd}` are filled with the zero-padded month and day, and the reply must look like `{"selected": [{"year": 1776, "text": "..."}]}`).
+- Only the editors' "selected" list is used. Births and deaths are not included.

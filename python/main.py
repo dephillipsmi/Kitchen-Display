@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json")))
 
 state = {"temp": None, "hum": None, "dist": -1,
-         "weather": None, "forecast": [], "events": [], "calendar": None, "weather_status": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "sleep_mode": CFG.get("sleep_mode", "blank"), "updated": 0, "boiler": None, "furnace": None, "furnace_label": str(CFG.get("furnace_label", "Furnace"))[:24], "boiler_label": str(CFG.get("boiler_label", "Boiler"))[:24],
+         "weather": None, "forecast": [], "events": [], "calendar": None, "weather_status": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "sleep_mode": CFG.get("sleep_mode", "blank"), "updated": 0, "boiler": None, "furnace": None, "history": None, "furnace_label": str(CFG.get("furnace_label", "Furnace"))[:24], "boiler_label": str(CFG.get("boiler_label", "Boiler"))[:24],
          "station_enabled": bool(str(CFG.get("station_url", "")).strip()),
          "precip_unit": "in" if CFG.get("units", "imperial") == "imperial" else "mm"}
 state["home"] = {"lat": CFG["lat"], "lon": CFG["lon"], "radar_zoom": CFG.get("radar_zoom", 7), "carto_key": CFG.get("carto_key", "")}
@@ -893,6 +893,65 @@ def holiday_loop():
         time.sleep(86400)
 
 
+# Today in history: Wikipedia's "On this day" feed (Wikimedia, free, no key), fetched once per day and cached in python/data.
+HISTORY_FILE = os.path.join(HERE, str(CFG.get("history_file") or os.path.join("data", "history.json")))
+HISTORY_URL = str(CFG.get("history_url") or "https://api.wikimedia.org/feed/v1/wikipedia/en/onthisday/selected/{mm}/{dd}")
+
+
+def history_clean(items, limit=12):
+    out = []
+    for it in items or []:
+        try:
+            text = re.sub(r"\s+", " ", str(it.get("text", ""))).strip()
+            if text:
+                out.append({"year": int(it["year"]), "text": text[:400]})
+        except Exception:
+            continue
+    out.sort(key=lambda x: x["year"])
+    return out[:max(1, min(int(CFG.get("history_max_items", limit)), 30))]
+
+
+def history_set(day, items):
+    state["history"] = {"date": day.isoformat(), "label": day.strftime("%B ") + str(day.day), "items": items} if items else None
+
+
+def history_loop():
+    if not CFG.get("history_enabled", True):
+        return
+    cached = None
+    try:
+        with open(HISTORY_FILE) as f:
+            cached = json.load(f)
+    except Exception:
+        pass
+    while True:
+        today = date.today()
+        if cached and cached.get("date") == today.isoformat() and cached.get("items"):
+            history_set(today, cached["items"])        # already have today's list
+            wait = 3600
+        else:
+            history_set(today, [])                     # an old day's list is never shown as today's
+            try:
+                data = fetch_json_ua(HISTORY_URL.format(mm="%02d" % today.month, dd="%02d" % today.day), timeout=20)
+                items = history_clean(data.get("selected") or data.get("events"))
+                if not items:
+                    raise ValueError("no entries in the feed")
+                cached = {"date": today.isoformat(), "items": items}
+                os.makedirs(os.path.dirname(HISTORY_FILE), exist_ok=True)
+                tmp = HISTORY_FILE + ".tmp"
+                with open(tmp, "w") as f:
+                    json.dump(cached, f)
+                os.replace(tmp, HISTORY_FILE)
+                history_set(today, items)
+                print("history: %d entries for %s" % (len(items), today.isoformat()))
+                wait = 3600
+            except Exception as e:
+                print("history error:", e)
+                wait = 600
+        time.sleep(wait)
+
+
+
 # Satellite tracking (satellites.py): amateur-radio satellites from satellites.json, TLEs from CelesTrak.
 import satellites
 sat_tracker = satellites.Tracker(os.path.join(HERE, "data"), CFG["lat"], CFG["lon"], sf_loader.timescale(),
@@ -994,7 +1053,7 @@ for _e in sat_tracker.catalog:
     ui.expose_api("GET", "/api/sat/" + _e["id"], sat_handler(_e["id"]))
 
 
-for fn in (sensor_loop, boiler_loop, furnace_loop, station_loop, weather_loop, calendar_loop, pass_loop, start_alerts, holiday_loop,
+for fn in (sensor_loop, boiler_loop, furnace_loop, station_loop, weather_loop, calendar_loop, pass_loop, start_alerts, holiday_loop, history_loop,
            sat_tracker.tle_loop):
     threading.Thread(target=fn, daemon=True).start()
 

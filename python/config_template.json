@@ -31,6 +31,8 @@
   "station_insecure_tls": true,
   "station_poll_seconds": 60,
   "station_label": "Weather Station",
+  "history_enabled": true,
+  "history_max_items": 12,
   "popular_holidays": true,
   "calendar_refresh_seconds": 120,
   "sleep_enabled": true,

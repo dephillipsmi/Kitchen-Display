@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Today in History</title>
+<link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="theme.css"><script src="theme.js"></script>
+<style>
+#app{display:grid;grid-template-columns:230px 1fr;grid-template-rows:110px 1fr 40px;gap:8px;height:100%;padding:14px}
+#elbow{display:flex;align-items:flex-end;justify-content:flex-end;padding:8px 14px;font-size:30px;font-weight:700}
+#title{font-size:44px;font-weight:700;display:flex;align-items:center;justify-content:space-between;padding:0 24px}
+#side{display:flex;flex-direction:column;gap:8px}
+.blk{font-size:26px;font-weight:700;padding:6px 12px;text-align:right;display:flex;align-items:flex-end;justify-content:flex-end;border:0;font-family:inherit;text-transform:inherit;letter-spacing:inherit;text-decoration:none;cursor:pointer}
+.blk.big{flex:1;cursor:default}
+#main{display:flex;flex-direction:column;min-height:0;padding:6px 8px;gap:8px}
+#list{flex:1;min-height:0;overflow:hidden;background:var(--panel);border-left:10px solid var(--or);padding:10px 22px;display:flex;flex-direction:column;justify-content:space-evenly}
+.it{display:flex;gap:26px;align-items:baseline}
+.it b{flex:0 0 120px;text-align:right;font-size:44px;line-height:1;color:var(--or)}
+.it span{font-size:28px;line-height:1.2}
+#msg{font-size:24px;text-align:center;color:var(--rd);min-height:30px}
+</style></head>
+<body>
+<div id="app">
+ <div id="elbow">HISTORY</div>
+ <div id="title"><span>Today in History</span><span id="sub" style="font-size:28px"></span></div>
+ <div id="side">
+  <a class="blk" id="back" href="/" style="height:70px;background:var(--bl)">Back</a>
+  <div class="blk big" style="background:var(--pe)"></div>
+ </div>
+ <div id="main">
+  <div id="list"></div>
+  <div id="msg"></div>
+ </div>
+ <div style="grid-column:1/3;display:flex;gap:8px"><div class="footcap" style="flex:0 0 230px;background:var(--or)"></div><div style="flex:1;background:var(--pk)"></div><div class="footend" style="width:90px;background:var(--bl)"></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const safeFrom=(s,d)=>/^\/(?![\/\\])\S*$/.test(s||"")?s:d;   // same-site paths only: no javascript: or other-site links
+const home=safeFrom(new URLSearchParams(location.search).get("from"),"/");$("back").href=home;
+const RETURN_MS=90000;                 // back to the main page after this long without a tap; 0 = never
+let timer;function rearm(){clearTimeout(timer);if(RETURN_MS)timer=setTimeout(()=>location.href=home,RETURN_MS)}
+rearm();document.addEventListener("pointerdown",()=>{rearm();fetch("/api/wake").catch(()=>{})});
+const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+async function load(){
+  try{
+    const h=(await (await fetch("/api/state")).json()).history;
+    if(!h||!h.items.length){$("list").innerHTML="";$("msg").textContent="No list for today yet (needs the internet; it retries every 10 minutes).";return}
+    $("sub").textContent=h.label;$("msg").textContent="";
+    $("list").innerHTML=h.items.map(e=>`<div class="it"><b>${e.year}</b><span>${esc(e.text)}</span></div>`).join("");
+    // keep the rows inside the panel: drop the last entries until nothing overflows
+    const L=$("list");while(L.scrollHeight>L.clientHeight+2&&L.children.length>3)L.removeChild(L.lastChild);
+  }catch(e){$("msg").textContent="Cannot reach the display backend."}
+}
+load();setInterval(load,600000);
+</script><script>
+(function(){var t,b=document.documentElement;b.classList.add("nocur");
+document.addEventListener("pointermove",function(e){if(e.pointerType&&e.pointerType!=="mouse")return;
+b.classList.remove("nocur");clearTimeout(t);t=setTimeout(function(){b.classList.add("nocur")},3000)});})();
+</script>
+<script src="blank.js"></script>
+</body></html>
