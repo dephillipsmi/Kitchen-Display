@@ -1,4 +1,4 @@
-import csv, html, io, json, os, re, ssl, subprocess, threading, time, urllib.error, urllib.request, urllib.parse, zipfile
+import csv, html, io, json, os, re, ssl, statistics, subprocess, threading, time, urllib.error, urllib.request, urllib.parse, zipfile
 from datetime import datetime, date, timedelta, timezone
 
 import holidays
@@ -128,9 +128,10 @@ except Exception as _e:                      # not the main thread, or no signal
 
 
 def boiler_hist_add(samples):
-    """Add one graph point: the mean of the (time, temperature) samples taken since the last point."""
+    """Add one graph point: the median of the (time, temperature) samples taken since the last point
+    (a median, so one bad sample cannot pull the point off)."""
     now = sum(t for t, _ in samples) / len(samples)          # at the middle of the interval it covers
-    temp = sum(v for _, v in samples) / len(samples)
+    temp = statistics.median(v for _, v in samples)
     with boiler_hist_lock:
         boiler_hist.append([round(now, 1), round(float(temp), 1)])
         cutoff = now - boiler_hist_hours() * 3600
@@ -216,6 +217,9 @@ def boiler_loop():
     last_saved = time.time()                                       # first periodic save one interval from now
     window = []                                                   # good readings since the last graph point
     boiler_hist_load()
+    max_step = float(CFG.get("boiler_max_step", 20 if imperial else 11))    # 0 = off; display units per poll
+    last_acc = None                                           # last accepted temperature
+    rejects = 0                                               # consecutive jumps ignored
     state["boiler"] = {"temp": None, "ok": False, "updated": 0, "error": "waiting for sensor"}
     while True:
         try:
@@ -223,8 +227,15 @@ def boiler_loop():
             if not d.get("ok"):
                 raise RuntimeError(d.get("fault") or "sensor not ready")
             last_good_t = time.time()
-            state["boiler"] = {"temp": d["temp_f"] if imperial else d["temp_c"], "ok": True,
-                               "updated": last_good_t, "error": None}
+            raw = d["temp_f"] if imperial else d["temp_c"]
+            if max_step and last_acc is not None and abs(raw - last_acc) > max_step and rejects < 2:
+                rejects += 1                                  # not physical for a pipe: wait to see if the next reading agrees
+                print("boiler: ignored a jump from %.1f to %.1f (%d)" % (last_acc, raw, rejects))
+                raw = last_acc
+            else:
+                rejects = 0
+                last_acc = raw
+            state["boiler"] = {"temp": raw, "ok": True, "updated": last_good_t, "error": None}
             if window and last_good_t - window[0][0] >= hist_every:   # interval complete: save the mean of its readings
                 boiler_hist_add(window)
                 window = []

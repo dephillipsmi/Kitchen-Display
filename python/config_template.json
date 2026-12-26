@@ -16,6 +16,7 @@
   "boiler_url": "http://192.168.1.50/api/temp",
   "boiler_poll_seconds": 10,
   "boiler_label": "Boiler",
+  "boiler_max_step": 20,
   "boiler_history_hours": 48,
   "boiler_history_seconds": 60,
   "furnace_url": "http://192.168.1.51/api/status",
