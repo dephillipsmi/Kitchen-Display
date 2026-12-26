@@ -143,7 +143,8 @@ def boiler_history():
     with boiler_hist_lock:
         pts = list(boiler_hist)
     return {"points": pts, "hours": boiler_hist_hours(), "unit": "F" if CFG.get("units", "imperial") == "imperial" else "C",
-            "label": state.get("boiler_label", "Boiler"), "every": max(10, int(CFG.get("boiler_history_seconds", 60)))}
+            "label": state.get("boiler_label", "Boiler"), "low": bool((state.get("boiler") or {}).get("low")),
+            "low_temp": float(CFG.get("boiler_low_temp", 0)), "every": max(10, int(CFG.get("boiler_history_seconds", 60)))}
 
 
 # Furnace history: one record per "furnace_history_seconds": [unix time, heat s, cool s, fan s, idle s, conflict s],
@@ -217,10 +218,15 @@ def boiler_loop():
     last_saved = time.time()                                       # first periodic save one interval from now
     window = []                                                   # good readings since the last graph point
     boiler_hist_load()
+    low_temp = float(CFG.get("boiler_low_temp", 0))                          # 0 = no low-temperature warning (the default)
+    low_secs = float(CFG.get("boiler_low_minutes", 5)) * 60
+    low_clear = low_temp + (3 if imperial else 2)             # back above this to clear the warning (no flicker)
+    low_since = None                                          # when the water first went below low_temp
+    low = False
     max_step = float(CFG.get("boiler_max_step", 20 if imperial else 11))    # 0 = off; display units per poll
     last_acc = None                                           # last accepted temperature
     rejects = 0                                               # consecutive jumps ignored
-    state["boiler"] = {"temp": None, "ok": False, "updated": 0, "error": "waiting for sensor"}
+    state["boiler"] = {"temp": None, "ok": False, "updated": 0, "error": "waiting for sensor", "low": False}
     while True:
         try:
             d = fetch_json(url)
@@ -235,7 +241,15 @@ def boiler_loop():
             else:
                 rejects = 0
                 last_acc = raw
-            state["boiler"] = {"temp": raw, "ok": True, "updated": last_good_t, "error": None}
+            if low_temp:
+                if raw < low_temp:
+                    low_since = low_since or last_good_t
+                    low = low or last_good_t - low_since >= low_secs
+                else:
+                    low_since = None
+                    if raw >= low_clear:
+                        low = False
+            state["boiler"] = {"temp": raw, "ok": True, "updated": last_good_t, "error": None, "low": low}
             if window and last_good_t - window[0][0] >= hist_every:   # interval complete: save the mean of its readings
                 boiler_hist_add(window)
                 window = []
@@ -249,6 +263,8 @@ def boiler_loop():
             b["error"] = msg
             if time.time() - last_good_t > 60:
                 b["ok"] = False
+                b["low"] = False                                  # no reading, no warning (the block shows the error)
+                low, low_since = False, None
                 window = []                                       # sensor lost: do not average across the outage
             state["boiler"] = b
             print("boiler error:", msg)

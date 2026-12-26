@@ -20,7 +20,7 @@
 #roomblk.fur{height:178px}#fmode{font-size:17px;padding-top:6px;white-space:nowrap;color:inherit;text-decoration:none}#fmode.bad{opacity:.55}
 #roomblk span,#boilblk span{font-size:56px;line-height:1}
 #boilblk{flex:none;height:120px;flex-direction:column;align-items:flex-end;justify-content:space-between;background:var(--or)}
-#boilblk.bad span{opacity:.5}#boilsub{font-size:14px;font-weight:400}
+#boilblk.bad span{opacity:.5}#boilblk.low{background:var(--rd)}#boilblk.low #boilsub{font-size:22px;font-weight:700}#boilsub{font-size:14px;font-weight:400}
 /* main */
 #main{display:grid;grid-template-columns:2fr 1fr;gap:20px;min-height:0;padding:6px 8px}
 .panel{display:flex;flex-direction:column;min-height:0}
@@ -235,7 +235,8 @@ async function poll(){
     const bo=S.boiler;$("boilblk").style.display=bo?"flex":"none";
     if(bo){$("boilblk").classList.toggle("bad",!bo.ok);$("boillabel").textContent=S.boiler_label||"Boiler";
       $("boil").textContent=bo.ok&&bo.temp!=null?bo.temp.toFixed(0)+"°":"--";
-      $("boilsub").textContent=bo.ok?"":(bo.error||"").slice(0,40);}
+      $("boilblk").classList.toggle("low",!!(bo.ok&&bo.low));
+      $("boilsub").textContent=bo.ok?(bo.low?"Add wood":""):(bo.error||"").slice(0,40);}
     const key=JSON.stringify([S.events,S.holidays,S.weather,S.forecast,new Date().toDateString()]);
     drawCalStatus();drawWxStatus();
     if(key!==lastKey){lastKey=key;drawCal();drawToday();drawWx();}

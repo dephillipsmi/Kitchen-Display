@@ -48,13 +48,13 @@ rearm();document.addEventListener("pointerdown",()=>{rearm();fetch("/api/wake").
 const NS="http://www.w3.org/2000/svg",z=n=>String(n).padStart(2,"0");
 const hm=d=>d.getHours()%12===0?"12"+(d.getHours()<12?"a":"p"):(d.getHours()%12)+(d.getHours()<12?"a":"p");
 const day=d=>d.toLocaleDateString([],{weekday:"short"});
-let D=null;
+let D=null,F=null;
 function draw(){
   const svg=$("svg"),box=$("chart").getBoundingClientRect(),W=Math.round(box.width),H=Math.round(box.height);
   svg.setAttribute("viewBox","0 0 "+W+" "+H);
   const pts=(D&&D.points)||[];
   const unit="\u00b0";
-  $("name").textContent=(D&&D.label||"Boiler")+" temperature";$("sub").textContent="last "+(D?D.hours:48)+" hours";
+  $("name").textContent=(D&&D.label||"Boiler")+" temperature";$("sub").textContent="last "+(D?D.hours:48)+" hours"+(F&&F.points&&F.points.length?" \u00b7 shaded: blower running":"");
   document.title=$("name").textContent;
   if(!pts.length){svg.innerHTML="";$("msg").textContent=D?"No readings saved yet":"";["now","hi","lo"].forEach(i=>$(i).textContent="--");return}
   const vals=pts.map(p=>p[1]);
@@ -63,8 +63,17 @@ function draw(){
   const nowT=Date.now()/1000,span=(D.hours||48)*3600,t0=nowT-span;
   const L=70,R=20,T=16,B=50,x=t=>L+(t-t0)/span*(W-L-R),y=v=>T+(1-(v-mn)/(mx-mn))*(H-T-B);
   let g="";
+  // shaded bands: when the furnace monitor says the blower / heat / AC was running (more than half of a record)
+  if(F&&F.points&&F.points.length){
+    let run=null,bands="";
+    const flush=()=>{if(run){bands+=`<rect x="${x(run[0]).toFixed(1)}" y="${T}" width="${Math.max(1,x(run[1])-x(run[0])).toFixed(1)}" height="${H-T-B}"/>`;run=null}};
+    for(const q of F.points){const len=q[1]+q[2]+q[3]+q[4]+q[5];if(len<=0)continue;
+      if((len-q[4])/len>.5){const a=q[0]-len;if(run&&a-run[1]<=len*1.5)run[1]=q[0];else{flush();run=[a,q[0]]}}else flush();}
+    flush();g+=`<g fill="var(--bl)" opacity=".28">${bands}</g>`;
+  }
   const step=(mx-mn)>60?20:(mx-mn)>30?10:5;
   for(let v=mn;v<=mx;v+=step)g+=`<line class="gl" x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${L-8}" y="${y(v)+7}" text-anchor="end">${v}${unit}</text>`;
+  if(D.low_temp&&D.low_temp>mn&&D.low_temp<mx)g+=`<line x1="${L}" x2="${W-R}" y1="${y(D.low_temp)}" y2="${y(D.low_temp)}" stroke="var(--rd)" stroke-width="2" stroke-dasharray="10 8"/>`;
   // time grid: a line every 6 hours (labelled), a stronger one at each midnight (labelled with the day)
   const first=new Date(t0*1000);first.setMinutes(0,0,0);first.setHours(Math.ceil((first.getHours()+(t0*1000>first.getTime()?1:0))/6)*6);
   for(let d=first;d.getTime()/1000<=nowT;d=new Date(d.getTime()+6*3600e3)){
@@ -80,9 +89,11 @@ function draw(){
   const last=pts[pts.length-1];g+=`<circle cx="${x(last[0])}" cy="${y(last[1])}" r="6" fill="var(--pe)"/>`;
   svg.innerHTML=g;
   $("now").textContent=Math.round(last[1])+unit;$("hi").textContent=Math.round(Math.max(...vals))+unit;$("lo").textContent=Math.round(Math.min(...vals))+unit;
-  const age=nowT-last[0];$("msg").textContent=age>600?"No reading for "+Math.round(age/60)+" minutes: boiler sensor offline?":"";
+  const age=nowT-last[0];$("msg").textContent=age>600?"No reading for "+Math.round(age/60)+" minutes: boiler sensor offline?":(D.low?"Water is below "+D.low_temp+unit+": add wood":"");
 }
-async function poll(){try{D=await (await fetch("/api/boiler_history")).json();draw()}catch(e){$("msg").textContent="No connection to the display app"}}
+async function poll(){try{D=await (await fetch("/api/boiler_history")).json();
+  try{F=await (await fetch("/api/furnace_history")).json()}catch(e){F=null}
+  draw()}catch(e){$("msg").textContent="No connection to the display app"}}
 poll();setInterval(poll,60000);addEventListener("resize",draw);
 </script><script>
 (function(){var t,b=document.documentElement;b.classList.add("nocur");
