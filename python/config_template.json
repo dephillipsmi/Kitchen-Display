@@ -44,5 +44,7 @@
   "radar_zoom": 7,
   "carto_key": "",
   "wake_distance_mm": 1000,
-  "sleep_after_seconds": 120
+  "sleep_after_seconds": 120,
+  "quiet_start": "23:30",
+  "quiet_end": "06:00"
 }

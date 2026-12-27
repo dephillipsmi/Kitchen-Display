@@ -21,10 +21,41 @@ last_seen = time.time()
 last_ok = time.time()
 
 
+def _parse_hm(v):
+    m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", str(v))
+    if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:
+        return int(m.group(1)) * 60 + int(m.group(2))
+    return None
+
+
+# Quiet hours: the screen stays black from quiet_start to quiet_end (24 h "HH:MM", local time; may span midnight).
+# Walking up to the sensor does not light it; a touch does, for sleep_after_seconds. "" for either key turns it off.
+QUIET_START = _parse_hm(CFG.get("quiet_start", "23:30"))
+QUIET_END = _parse_hm(CFG.get("quiet_end", "06:00"))
+if (QUIET_START is None) != (QUIET_END is None) or QUIET_START == QUIET_END:
+    if str(CFG.get("quiet_start", "x")).strip() or str(CFG.get("quiet_end", "x")).strip():
+        print("quiet hours off: quiet_start and quiet_end must both be HH:MM and different (got %r, %r)"
+              % (CFG.get("quiet_start"), CFG.get("quiet_end")))
+    QUIET_START = QUIET_END = None
+
+
+def quiet_now():
+    if QUIET_START is None:
+        return False
+    n = datetime.now()
+    m = n.hour * 60 + n.minute
+    return (QUIET_START <= m < QUIET_END) if QUIET_START < QUIET_END else (m >= QUIET_START or m < QUIET_END)
+
+
+quiet_touch = 0.0
+
+
 def wake():
     """Someone is near or touched the screen: restart the sleep timer."""
-    global last_seen
+    global last_seen, quiet_touch
     last_seen = time.time()
+    if quiet_now():
+        quiet_touch = last_seen
     return {"ok": True}
 
 
@@ -42,7 +73,7 @@ def sensor_loop():
             state["temp"] = tc * 9 / 5 + 32 if CFG.get("units", "imperial") == "imperial" else tc
             state["hum"], state["dist"] = float(h), int(d)
             last_ok = time.time()
-            if 0 < state["dist"] < wake_mm:
+            if 0 < state["dist"] < wake_mm and not quiet_now():
                 wake()
             if sensor_err[0]:
                 print("sensor recovered")
@@ -53,7 +84,10 @@ def sensor_loop():
             sensor_err[0] = True
         timer_awake = time.time() - last_seen < sleep_after
         sensor_dead = time.time() - last_ok > 30  # fail open: never go dark because the sensor is broken
-        state["awake"] = (not CFG.get("sleep_enabled", True)) or timer_awake or sensor_dead
+        if quiet_now():                                # black all night; only a touch lights it, for sleep_after seconds
+            state["awake"] = time.time() - quiet_touch < sleep_after
+        else:
+            state["awake"] = (not CFG.get("sleep_enabled", True)) or timer_awake or sensor_dead
         time.sleep(0.2)
 
 
@@ -992,6 +1026,8 @@ def image_files():
 def effective_sleep_mode():
     """"images" with no picture files falls back to "blank"."""
     mode = state["sleep_mode"]
+    if quiet_now() and mode == "images":
+        return "blank"                                  # no pictures glowing at night
     return "blank" if mode == "images" and not image_files() else mode
 
 
