@@ -32,6 +32,7 @@ html,body{overflow:hidden}
 #next{font-size:30px;color:var(--text);line-height:1.1}
 #next small{display:block;font-size:19px;color:var(--dim);margin-top:2px}
 #next.now{color:var(--accent)}
+.sunmark{font-size:30px;text-align:center;line-height:34px;filter:drop-shadow(0 0 6px #fc0)}
 .iss{font-size:40px;text-align:center;line-height:40px;filter:drop-shadow(0 0 8px #fff)}
 </style></head>
 <body class="mappage">
@@ -80,6 +81,31 @@ document.getElementById("map").style.background=cv("--ocean");
 [-360,0,360].forEach(dx=>L.geoJSON({type:"FeatureCollection",features:WORLD.features.map(f=>({type:"Feature",id:f.id,properties:{},geometry:{type:f.geometry.type,coordinates:shift(f.geometry.coordinates,dx)}}))},
   {interactive:false,style:landStyle}).addTo(map));
 map.attributionControl.addAttribution("Map data: Natural Earth via johan/world.geo.json");
+
+// Gray line: night shading, the day/night terminator and the sun's sub-point, from the clock alone (date = season, time = longitude).
+function sunPos(t){
+  const R=Math.PI/180,n=t/86400000+2440587.5-2451545;                    // days since J2000
+  const L=(280.46+0.9856474*n)%360,g=((357.528+0.9856003*n)%360)*R;
+  const lam=(L+1.915*Math.sin(g)+0.02*Math.sin(2*g))*R,eps=(23.439-4e-7*n)*R;
+  const dec=Math.asin(Math.sin(eps)*Math.sin(lam)),ra=Math.atan2(Math.cos(eps)*Math.sin(lam),Math.cos(lam));
+  const gmst=(280.46061837+360.98564736629*n)%360;
+  let lon=((ra/R-gmst)%360+540)%360-180;
+  return{lat:dec/R,lon:lon};
+}
+const nightFill=L.polygon([],{stroke:false,fillColor:"#000",fillOpacity:.45,interactive:false}).addTo(map);
+const grayBand=L.polyline([],{color:"#cfd3da",weight:34,opacity:.34,lineCap:"butt",interactive:false}).addTo(map);
+const grayLine=L.polyline([],{color:"#f2f4f7",weight:4,opacity:1,interactive:false}).addTo(map);
+const sunMark=L.marker([0,0],{icon:L.divIcon({className:"sunmark",html:"☀️",iconSize:[34,34]}),interactive:false,keyboard:false}).addTo(map);
+function drawGray(){
+  const R=Math.PI/180,s=sunPos(Date.now()),td=Math.tan(s.lat*R),t=Math.abs(td)<1e-6?1e-6:td;
+  const pts=[];
+  for(let lo=-540;lo<=540;lo+=2){let la=Math.atan(-Math.cos((lo-s.lon)*R)/t)/R;pts.push([Math.max(-85,Math.min(85,la)),lo]);}
+  const pole=s.lat>=0?-85:85;                                              // the night side holds the pole facing away from the sun
+  nightFill.setLatLngs([pts.concat([[pole,540],[pole,-540]])]);
+  grayLine.setLatLngs(pts);grayBand.setLatLngs(pts);
+  sunMark.setLatLng([s.lat,s.lon]);
+}
+drawGray();setInterval(drawGray,30000);
 
 const css=cv;
 const marker=L.marker([0,0],{icon:L.divIcon({className:"iss",html:"🛰️",iconSize:[40,40]}),interactive:false}).addTo(map);
