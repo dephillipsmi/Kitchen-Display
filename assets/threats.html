@@ -147,7 +147,7 @@ function drawMap(){
 }
 async function poll(){
   try{
-    const s=await (await fetch("/api/state")).json();
+    const s=await (await fetch("/api/alerts")).json();
     if(s.alerts&&s.alerts.updated!==lastUpd){
       lastUpd=s.alerts.updated;data=s.alerts;homePos=s.home||homePos;refresh();
       const errs=Object.entries(data.errors||{});

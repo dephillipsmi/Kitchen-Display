@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Distance sensor</title>
+<style>
+body{margin:0;background:#000;color:#fc9;font:20px/1.3 system-ui,sans-serif;padding:16px}
+h1{margin:0 0 8px;font-size:24px}
+#big{font-size:96px;font-weight:700;line-height:1}
+#big small{font-size:28px;font-weight:400;color:#c9c}
+.row{display:flex;gap:28px;flex-wrap:wrap;margin:10px 0}
+.row div{min-width:150px}.row b{display:block;font-size:30px;color:#fff}
+.row span{font-size:15px;color:#c9c}
+svg{width:100%;height:320px;background:#0c0a12;border-left:6px solid #f90}
+.bad{color:#f66}.ok{color:#9f9}
+p{color:#c9c;font-size:15px;max-width:900px}
+</style></head><body>
+<h1>Distance sensor</h1>
+<div id="big">--</div>
+<div class="row">
+ <div><b id="st">--</b><span>screen</span></div>
+ <div><b id="lt">--</b><span>board's local time</span></div>
+ <div><b id="pir">--</b><span>motion (PIR, D14)</span></div>
+ <div><b id="ws">--</b><span>waking by (wake_sensor)</span></div>
+ <div><b id="th">--</b><span>wake distance (wake_distance_mm)</span></div>
+ <div><b id="mn">--</b><span>nearest, last 10 min</span></div>
+ <div><b id="far">--</b><span>farthest valid, last 10 min</span></div>
+ <div><b id="no">--</b><span>readings with nothing in range</span></div>
+ <div><b id="sw">--</b><span>since last wake</span></div>
+</div>
+<svg id="svg" viewBox="0 0 1000 320" preserveAspectRatio="none"></svg>
+<p>Last 2 minutes, newest on the right. The orange line is the wake distance; gaps are readings with nothing in range (the sensor reports 0 or -1 when it sees no target, and it cannot see past about 1200 mm). Walk the route you normally take to the unit and watch where the trace first drops below the line. Quiet hours (if active) block waking by distance, so turn them off to test.</p>
+<script>
+const $=id=>document.getElementById(id);
+const H=[];                       // [time ms, mm or null]
+const SPAN=120000, KEEP=600000;
+function draw(th){
+  const now=Date.now(),mx=Math.max(1500,th*1.1,...H.map(h=>h[1]||0));
+  const X=t=>1000-(now-t)/SPAN*1000,Y=v=>310-v/mx*300;
+  let g="";for(let v=0;v<=mx;v+=500)g+=`<line x1="0" x2="1000" y1="${Y(v)}" y2="${Y(v)}" stroke="#333"/><text x="4" y="${Y(v)-3}" fill="#888" font-size="14">${v}</text>`;
+  g+=`<line x1="0" x2="1000" y1="${Y(th)}" y2="${Y(th)}" stroke="#f90" stroke-width="2" stroke-dasharray="8 5"/>`;
+  let d="",pen=false;
+  for(const [t,v] of H){if(now-t>SPAN)continue;if(v==null){pen=false;continue}d+=(pen?"L":"M")+X(t).toFixed(1)+" "+Y(v).toFixed(1);pen=true}
+  g+=`<path d="${d}" fill="none" stroke="#9cf" stroke-width="2.5"/>`;
+  $("svg").innerHTML=g;
+}
+async function tick(){
+  try{
+    const j=await (await fetch("/api/awake",{cache:"no-store"})).json(),now=Date.now();
+    const v=j.dist>0?j.dist:null;H.push([now,v]);while(H.length&&now-H[0][0]>KEEP)H.shift();
+    $("big").innerHTML=v==null?"no target <small>(nothing in range)</small>":v+" <small>mm &nbsp;"+(v/25.4).toFixed(1)+" in</small>";
+    $("st").textContent=(j.awake?"awake":"asleep")+(j.quiet?" (quiet hours)":"");
+    $("st").className=j.sensor_age>30?"bad":"ok";
+    $("th").textContent=j.wake_mm+" mm";
+    $("lt").textContent=j.local_time||"--";
+    $("pir").textContent=j.pir?"MOTION":"none";$("pir").className=j.pir?"ok":"";
+    $("ws").textContent=j.wake_sensor||"distance";
+    const ok=H.map(h=>h[1]).filter(x=>x!=null);
+    $("mn").textContent=ok.length?Math.min(...ok)+" mm":"--";$("far").textContent=ok.length?Math.max(...ok)+" mm":"--";
+    $("no").textContent=Math.round(100*(H.length-ok.length)/H.length)+"%";
+    $("sw").textContent=j.since_wake<120?Math.round(j.since_wake)+" s":">2 min";
+    if(j.sensor_age>30)$("big").textContent="sensor not answering";
+    draw(j.wake_mm);
+  }catch(e){$("big").textContent="cannot reach the app"}
+}
+tick();setInterval(tick,300);
+</script></body></html>

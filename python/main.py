@@ -11,7 +11,21 @@ import linkcheck
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json")))
 
-state = {"temp": None, "hum": None, "dist": -1,
+# The app runs in a container whose clock is usually UTC. "timezone" (an IANA name such as "America/New_York") makes
+# quiet hours, "today", the calendar and the midnight history fetch all use your local time. "" keeps the system zone.
+TZ_NAME = str(CFG.get("timezone", "")).strip()
+if TZ_NAME:
+    try:
+        from zoneinfo import ZoneInfo
+        ZoneInfo(TZ_NAME)                      # raises if the name is unknown or tzdata is missing
+        os.environ["TZ"] = TZ_NAME
+        time.tzset()
+    except Exception as e:
+        print("timezone %r not usable (%s); using the system zone" % (TZ_NAME, e))
+        TZ_NAME = ""
+print("local time zone: %s, now %s" % (TZ_NAME or "system", datetime.now().strftime("%Y-%m-%d %H:%M %Z")))
+
+state = {"temp": None, "hum": None, "dist": -1, "pir": 0,
          "weather": None, "forecast": [], "events": [], "calendar": None, "weather_status": None, "holidays": [], "passes": None, "alerts": None, "awake": True, "sleep_mode": CFG.get("sleep_mode", "blank"), "updated": 0, "boiler": None, "furnace": None, "history": None, "furnace_label": str(CFG.get("furnace_label", "Furnace"))[:24], "boiler_label": str(CFG.get("boiler_label", "Boiler"))[:24],
          "station_enabled": bool(str(CFG.get("station_url", "")).strip()),
          "precip_unit": "in" if CFG.get("units", "imperial") == "imperial" else "mm"}
@@ -39,6 +53,13 @@ if (QUIET_START is None) != (QUIET_END is None) or QUIET_START == QUIET_END:
     QUIET_START = QUIET_END = None
 
 
+# wake_sensor: what lights the screen. "distance" (Modulino Distance, wake_distance_mm), "movement" (PIR on D14) or "both" (either one).
+WAKE_SENSOR = str(CFG.get("wake_sensor", "distance")).strip().lower()
+if WAKE_SENSOR not in ("distance", "movement", "both"):
+    print("wake_sensor must be distance, movement or both (got %r); using distance" % CFG.get("wake_sensor"))
+    WAKE_SENSOR = "distance"
+
+
 def quiet_now():
     if QUIET_START is None:
         return False
@@ -54,6 +75,7 @@ def wake():
     """Someone is near or touched the screen: restart the sleep timer."""
     global last_seen, quiet_touch
     last_seen = time.time()
+    state["last_wake"] = last_seen
     if quiet_now():
         quiet_touch = last_seen
     return {"ok": True}
@@ -65,15 +87,19 @@ def sensor_loop():
     global last_ok
     sensor_err = [False]
     wake_mm = CFG.get("wake_distance_mm", 1000)
+    use_dist = WAKE_SENSOR in ("distance", "both")
+    use_pir = WAKE_SENSOR in ("movement", "both")
     sleep_after = CFG.get("sleep_after_seconds", 120)
     while True:
         try:
-            t, h, d = Bridge.call("read_sensors").split(",")
+            parts = Bridge.call("read_sensors").split(",")
+            t, h, d = parts[:3]
+            state["pir"] = int(parts[3]) if len(parts) > 3 else 0   # older sketch: no PIR field
             tc = float(t)  # the Modulino Thermo reports Celsius
             state["temp"] = tc * 9 / 5 + 32 if CFG.get("units", "imperial") == "imperial" else tc
             state["hum"], state["dist"] = float(h), int(d)
             last_ok = time.time()
-            if 0 < state["dist"] < wake_mm and not quiet_now():
+            if not quiet_now() and ((use_dist and 0 < state["dist"] < wake_mm) or (use_pir and state["pir"])):
                 wake()
             if sensor_err[0]:
                 print("sensor recovered")
@@ -1001,7 +1027,18 @@ def sat_handler(sid):
 # WebUI brick: serves the pages in ../assets (index.html, lcars.html, satellite.html, weather.html, threats.html)
 # on port 7000 and exposes the JSON the pages poll.
 ui = WebUI()
-ui.expose_api("GET", "/api/state", lambda: state)
+def slim_state():
+    """What the pages poll every 2 s. The alert list (hundreds of KB once the feeds load) is left out;
+    only threats.html needs it and fetches /api/alerts."""
+    return {k: v for k, v in state.items() if k != "alerts"}
+
+
+def alerts_state():
+    return {"alerts": state.get("alerts"), "home": state.get("home")}
+
+
+ui.expose_api("GET", "/api/state", slim_state)
+ui.expose_api("GET", "/api/alerts", alerts_state)
 
 
 IMAGE_DIR = os.path.join(os.path.dirname(HERE), "assets", "images")
@@ -1041,6 +1078,8 @@ def image_seconds():
 def awake_status():
     """Small and fast: polled twice a second by assets/blank.js for the black-screen sleep."""
     return {"awake": state["awake"], "sleep_mode": effective_sleep_mode(),
+            "local_time": datetime.now().strftime("%a %H:%M %Z"), "dist": state["dist"], "pir": state["pir"], "wake_sensor": WAKE_SENSOR, "wake_mm": CFG.get("wake_distance_mm", 1000), "quiet": quiet_now(),
+            "since_wake": round(time.time() - last_seen, 1), "sensor_age": round(time.time() - last_ok, 1),
             "image_seconds": image_seconds(),
             "blank_hosts": CFG.get("blank_hosts", ["localhost", "127.0.0.1", "[::1]"]),
             "theme": CFG.get("theme", "trek")}

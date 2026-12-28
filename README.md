@@ -178,3 +178,35 @@ A block under Global Alerts shows one line from today's "On this day" list and c
 ## Quiet hours (black overnight)
 
 Between `quiet_start` and `quiet_end` (config.json, 24-hour `HH:MM`, the Q's local time; defaults `"23:30"` and `"06:00"`) the screen stays black. In that window walking up to the sensor does not light it, `sleep_enabled` is ignored and the "sensor stopped, stay on" safeguard is off; the overlay is always plain black even if `sleep_mode` is `images`. A touch still lights the screen, and it goes dark again `sleep_after_seconds` after the last touch (touch wake needs the same setup as the normal sleep: the black overlay on the kiosk browser, or the `host/screen_control.py` helper for `dpms`). The window may span midnight. Set either key to `""` to turn quiet hours off; the times must differ, and a bad value turns it off and prints a line to the console. If the Q's clock is wrong, so are the hours; the app uses the clock of the board.
+
+## Watching the distance sensor
+
+Open `http://<board ip>:7000/sensor.html` from a laptop or phone (the black screen only covers the kiosk, so a browser by the board's address sees it). It shows the live distance in mm and inches, a 2-minute trace with the `wake_distance_mm` line, nearest and farthest readings over 10 minutes, the share of readings with nothing in range, whether the screen is awake or asleep, and the time since the last wake. "No target" is a reading of 0 or -1. The Modulino Distance reads to about 1200 mm at most, so a larger `wake_distance_mm` cannot take effect. The page also shows the PIR state (MOTION or none) and the `wake_sensor` in use. Nothing on the display links to this page. Distance-triggered waking is off during quiet hours, so set `quiet_start` and `quiet_end` to `""` while testing.
+
+## Time zone
+
+The app runs in a container on the board, and that container's clock is normally UTC, not your local time. Set `"timezone"` in `config.json` to an IANA name (`"America/New_York"` is the template default) and quiet hours, "today" in the calendar, the weather day buckets that use the system zone, and the midnight Today-in-history fetch all follow it. `""` keeps the system zone. An unknown name prints a console line and keeps the system zone. At start-up the console prints the zone and the current local time, and `sensor.html` shows the board's local time, so you can check it matches your clock. Before this setting existed, quiet hours ran on UTC, so 23:30 to 06:00 meant 18:30 to 01:00 Eastern.
+
+## Waking by distance, movement or both
+
+`wake_sensor` in `config.json` chooses what lights the screen:
+
+- `"distance"` (default): the Modulino Distance, closer than `wake_distance_mm` (it reads to about 1200 mm at most).
+- `"movement"`: a PIR motion sensor on pin D14. Motion wakes the screen; the distance sensor is ignored for waking.
+- `"both"`: either one wakes it.
+
+Anything else prints a console line and falls back to `"distance"`. The screen then stays lit for `sleep_after_seconds` after the last wake. Quiet hours, `sleep_enabled` and the dead-sensor fail-open work the same for all three.
+
+Wiring: PIR output to D14, plus its power and ground. D14 is 3.3 V logic, so use a PIR whose output is 3.3 V (or put a divider or level shifter on it). Many PIR modules have a hold time and sensitivity trimmer; a longer hold only extends how long the output stays high. This needs the new `sketch/sketch.ino` (the sketch now returns a fourth value, the PIR state); with the old sketch `movement` never wakes. `sensor.html` shows the PIR state live so you can test it.
+
+## Page polling
+
+The pages ask `/api/state` every 2 seconds. That reply leaves out the alert list (it can be hundreds of KB once the feeds load); `assets/threats.html` fetches it from `/api/alerts` instead. Nothing else changed for the pages: the other fields in `/api/state` are the same.
+
+## Shrinking big sleep pictures
+
+Each sleep picture is sent to the browser in full and decoded there every `image_seconds`. Phone photos of 5 MB and more are far larger than a 1080p screen shows and load the board for nothing. `tools/shrink_images.py` makes screen-sized copies (fit inside 1920 x 1080, JPEG quality 85, typically 150 to 500 KB) and never touches the originals. Run it on your laptop (`pip install pillow`):
+
+    python3 tools/shrink_images.py "C:\\path\\to\\my pictures" assets/images
+
+then Reload. Optional arguments: maximum width, maximum height, quality (`... 1280 720 80` for smaller still). Rotation from the photo's EXIF data is applied, pictures are never cropped or stretched, and PNG, WebP, BMP and GIF files come out as JPEG (animated GIFs become still pictures).
