@@ -33,7 +33,7 @@ const float TEMP_OFFSET_C = 0.0;         // calibration: added to the reading (c
 const float MIN_VALID_C = -20.0;         // readings outside this range are reported as a fault
 const float MAX_VALID_C = 300.0;
 const unsigned long READ_MS = 1000;      // sensor sample period
-const int MEDIAN_N = 5;                  // the reported temperature is the median of the last this-many readings (odd; 1 = off)
+const int MEDIAN_N = 7;                  // the reported temperature is the median of the last this-many readings (odd; 1 = off)
 const float SPIKE_C = 5.0;               // a reading this far from that median counts as a spike (only counted, see "spikes")
 const unsigned long STALE_MS = 10000;    // a reading older than this makes "ok" false
 const unsigned long WIFI_RETRY_MS = 15000;
@@ -58,7 +58,7 @@ void configureSensor() {
   mcp.setThermocoupleType(MCP9600_TYPE_K);
   mcp.setADCresolution(MCP9600_ADCRESOLUTION_18);
   mcp.setAmbientResolution(RES_ZERO_POINT_0625);
-  mcp.setFilterCoefficient(3);           // light smoothing; 0 = off, 7 = heaviest
+  mcp.setFilterCoefficient(5);           // light smoothing; 0 = off, 7 = heaviest
 
 }
 
