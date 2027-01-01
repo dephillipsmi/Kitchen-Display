@@ -5,7 +5,8 @@
 <link rel="stylesheet" href="theme.css"><script src="theme.js"></script>
 <style>
 html,body{overflow:hidden}
-#sky{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;background:#02040c}
+#cw{position:absolute;inset:0;overflow:hidden;touch-action:none;background:#02040c}
+#sky{position:absolute;inset:0;width:100%;height:100%;display:block;will-change:transform}
 .panel{position:absolute;z-index:500;padding:14px 18px}
 .panel h2{margin:0 0 6px;font-size:24px;color:var(--accent)}
 #left{position:absolute;z-index:500;left:20px;top:20px;bottom:104px;width:300px;display:flex;flex-direction:column;gap:12px}
@@ -52,7 +53,7 @@ html,body{overflow:hidden}
 #view{right:20px;top:86px;font-size:18px;color:var(--dim);padding:8px 14px;text-align:right}
 </style></head>
 <body class="mappage">
-<canvas id="sky"></canvas>
+<div id="cw"><canvas id="sky"></canvas></div>
 <div id="left">
  <div class="panel" id="objs"><h2>Sky now</h2><div id="when">--</div><div id="twi"></div><div id="olist"></div></div>
  <div class="panel" id="evp"><h2>Next 7 days</h2><div id="evlist"></div><button id="evall">All events</button></div>
@@ -81,11 +82,11 @@ const nowMs=()=>Date.now()+tOff;
 
 /* ---------- catalogue, precessed from J2000 to the date shown (recomputed when the month changes) ---------- */
 let precKey=null,ST=[],NM=[],LN=[],CN=[],EC=[];
-const mk=(ra,dec)=>({ra:ra,sd:Math.sin(dec*R),cd:Math.cos(dec*R)});
+const mk=(ra,dec)=>({ra:ra,sd:Math.sin(dec*R),cd:Math.cos(dec*R),cr:Math.cos(ra*R),sr:Math.sin(ra*R)});   // cr/sr: cos and sin of RA, so no trig is needed per star per frame
 function prepare(ms){
   const key=Math.floor(ms/2.6e9);if(key===precKey)return;precKey=key;
   const M=A.precMatrix(A.cent(A.jd(ms))),P=(ra,dec)=>{const p=A.precess(M,ra,dec);return mk(p.ra,p.dec);};
-  ST=SKY_STARS.map(s=>{const o=P(s[0],s[1]);o.m=s[2];o.bv=s[3];return o;});
+  ST=SKY_STARS.map(s=>{const o=P(s[0],s[1]);o.m=s[2];o.bv=s[3];o.col=bvColor(s[3]);return o;});
   NM=SKY_NAMED.map(s=>{const o=P(s[0],s[1]);o.n=s[2];o.m=s[3];return o;});
   LN=[];for(const k in SKY_LINES)SKY_LINES[k].forEach(seg=>LN.push(seg.map(p=>P(p[0],p[1]))));
   CN=SKY_CONS.map(c=>{const o=P(c[2],c[3]);o.n=c[1];o.rank=c[4];return o;});
@@ -97,14 +98,15 @@ function bvColor(b){                                         // B-V colour index
 }
 
 /* ---------- canvas and projection ---------- */
-const cvs=$("sky"),ctx=cvs.getContext("2d");
+const cvs=$("sky"),cw=$("cw"),ctx=cvs.getContext("2d");
 let W=0,H=0,X0=344,CX=0,CY=0,SC=1,RAD=1,sh0=0,ch0=1,A0=0;
 const BM=96;                                  // room kept clear for the button bar
-function resize(){
+function sizeCanvas(){
   const dpr=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
   cvs.width=Math.round(W*dpr);cvs.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
-  X0=W>900?344:0;draw();
+  X0=W>900?344:0;skyGrad=null;cw.style.clipPath="inset(0 0 0 "+X0+"px)";
 }
+function resize(){sizeCanvas();draw();}
 function setupProj(){
   const wc=W-X0,hc=H-BM;CX=X0+wc/2;CY=hc/2;SC=Math.min(wc,hc)/900;
   if(overhead){RAD=(Math.min(wc,hc)/2-40)/2;A0=az0*R;sh0=1;ch0=0;}
@@ -124,7 +126,15 @@ function eq2hor(o){
   const sa=SLAT*o.sd+CLAT*o.cd*ch;ha=Math.asin(sa>1?1:sa<-1?-1:sa);
   hz=Math.atan2(-o.cd*sH,o.sd*CLAT-o.cd*SLAT*ch);
 }
-let SLAT=0,CLAT=1;
+let SLAT=0,CLAT=1,cL=1,sL=0,cA=1,sA=0,upZ=0;
+// Per frame: set cL/sL (local sidereal time) and cA/sA (view azimuth). projEq then projects a catalogue entry with multiplications only.
+function projEq(o){
+  const ch=cL*o.cr+sL*o.sr,sH=sL*o.cr-cL*o.sr;
+  const N=o.sd*CLAT-o.cd*SLAT*ch,E=-o.cd*sH,U=SLAT*o.sd+CLAT*o.cd*ch;
+  const cac=N*cA+E*sA,cas=E*cA-N*sA;
+  const den=1+sh0*U+ch0*cac;if(den<0.16)return false;
+  const k=2*RAD/den;px=CX+k*cas;py=CY-k*(ch0*U-sh0*cac);upZ=U;return true;
+}
 
 /* ---------- drawing ---------- */
 const PCOL={Mercury:"#b9b3a8",Venus:"#fff0b8",Mars:"#ff7a4d",Jupiter:"#f0d2a0",Saturn:"#e8cf7a",Uranus:"#8fe3ea",Neptune:"#6f8dff"};
@@ -135,39 +145,52 @@ function ring(alt){                                   // a circle of constant al
   const pts=[];for(let a=0;a<=360;a+=4){pts.push(proj(a*R,alt*R)?[px,py]:null);}return pts;
 }
 let objs=null;
+let sty=null,skyGrad=null;
+function styles(){if(!sty)sty={fnt:FONT(),acc:cv("--accent")||"#ffb84d"};return sty;}
+let bodiesKey=null,bodiesMs=0;
 function draw(){
   if(LAT===null){return;}
   const ms=nowMs();prepare(ms);refreshEvents(ms);setupProj();
   LST=A.gmst(ms)+LON;SLAT=Math.sin(LAT*R);CLAT=Math.cos(LAT*R);
-  const fnt=FONT(),acc=cv("--accent")||"#ffb84d",txt=cv("--text")||"#fff",dim=cv("--dim")||"#99a";
-  ctx.clearRect(0,0,W,H);
-  ctx.fillStyle="#02040c";ctx.fillRect(0,0,W,H);
+  cL=Math.cos(LST*R);sL=Math.sin(LST*R);cA=Math.cos(A0);sA=Math.sin(A0);
+  const st=styles(),fnt=st.fnt,acc=st.acc;
+  ctx.fillStyle="#02040c";if(X0>0)ctx.fillRect(0,0,X0,H);
   ctx.save();ctx.beginPath();ctx.rect(X0,0,W-X0,H);ctx.clip();
-  // sky
-  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,"#03060f");g.addColorStop(1,"#0a1630");ctx.fillStyle=g;ctx.fillRect(X0,0,W-X0,H);
+  // sky (the gradient is rebuilt only when the window size changes)
+  if(!skyGrad){skyGrad=ctx.createLinearGradient(0,0,0,H);skyGrad.addColorStop(0,"#03060f");skyGrad.addColorStop(1,"#0a1630");}
+  ctx.fillStyle=skyGrad;ctx.fillRect(X0,0,W-X0,H);
   // altitude rings
   ctx.lineWidth=1.6;ctx.strokeStyle="rgba(175,200,245,.42)";ctx.fillStyle="rgba(190,208,245,.8)";ctx.font=(15*SC+3)+"px "+fnt;
   for(const a of[30,60]){polyline(ring(a));ctx.stroke();if(overhead&&proj(A0+Math.PI,a*R)){ctx.fillText(a+"°",px+4,py-3);}}
   // ecliptic
   ctx.strokeStyle="rgba(255,200,90,.32)";ctx.setLineDash([10,8]);ctx.lineWidth=1.4;
-  polyline(EC.map(o=>{eq2hor(o);return proj(hz,ha)?[px,py]:null;}));ctx.stroke();ctx.setLineDash([]);
+  ctx.beginPath();{let pen=false;for(const o of EC){if(projEq(o)){if(pen)ctx.lineTo(px,py);else ctx.moveTo(px,py);pen=true;}else pen=false;}}ctx.stroke();ctx.setLineDash([]);
   // constellation lines
   ctx.strokeStyle="rgba(110,160,235,.5)";ctx.lineWidth=1.3;ctx.beginPath();
-  for(const seg of LN){let pen=false;for(const o of seg){eq2hor(o);if(proj(hz,ha)){if(pen)ctx.lineTo(px,py);else ctx.moveTo(px,py);pen=true;}else pen=false;}}
+  for(const seg of LN){let pen=false;for(const o of seg){if(projEq(o)){if(pen)ctx.lineTo(px,py);else ctx.moveTo(px,py);pen=true;}else pen=false;}}
   ctx.stroke();
-  // stars
-  for(const o of ST){eq2hor(o);if(!proj(hz,ha)||!inChart(px,py,8))continue;
-    const r=Math.max(.75,(5.7-o.m)*.56*SC);
-    if(o.m<1.6){ctx.fillStyle="rgba(200,215,255,.16)";ctx.beginPath();ctx.arc(px,py,r*2.4,0,7);ctx.fill();}
-    ctx.fillStyle=bvColor(o.bv);ctx.beginPath();ctx.arc(px,py,r,0,7);ctx.fill();}
+  // stars: grouped by colour and size, so each group is one path and one fill instead of one fill per star
+  const groups=new Map(),glows=[];
+  for(const o of ST){if(!projEq(o)||!inChart(px,py,8))continue;
+    const r=Math.max(.75,(5.7-o.m)*.56*SC),rq=Math.round(r*4)/4,key=o.col+"|"+rq;
+    let g=groups.get(key);if(!g){g={col:o.col,r:rq,pts:[]};groups.set(key,g);}
+    g.pts.push(px,py);
+    if(o.m<1.6)glows.push(px,py,r*2.4);}
+  ctx.fillStyle="rgba(200,215,255,.16)";
+  for(let i=0;i<glows.length;i+=3){ctx.beginPath();ctx.arc(glows[i],glows[i+1],glows[i+2],0,7);ctx.fill();}
+  for(const g of groups.values()){
+    ctx.fillStyle=g.col;
+    if(g.r<1.6){const d=g.r*2;ctx.beginPath();for(let i=0;i<g.pts.length;i+=2)ctx.rect(g.pts[i]-g.r,g.pts[i+1]-g.r,d,d);ctx.fill();}   // tiny stars as squares: much cheaper than circles
+    else{ctx.beginPath();for(let i=0;i<g.pts.length;i+=2){ctx.moveTo(g.pts[i]+g.r,g.pts[i+1]);ctx.arc(g.pts[i],g.pts[i+1],g.r,0,7);}ctx.fill();}
+  }
   // star names
   ctx.font=(14*SC+3)+"px "+fnt;ctx.fillStyle="rgba(215,225,255,.78)";ctx.textBaseline="middle";ctx.textAlign="left";
   const nameLim=(overhead||fov>85)?1.6:2.3;
-  for(const o of NM){if(o.m>nameLim)continue;eq2hor(o);if(ha<0||!proj(hz,ha)||!inChart(px,py,0))continue;ctx.fillText(o.n,px+8*SC+3,py-7*SC);}
+  for(const o of NM){if(o.m>nameLim)continue;if(!projEq(o)||upZ<0||!inChart(px,py,0))continue;ctx.fillText(o.n,px+8*SC+3,py-7*SC);}
   // constellation names
   ctx.font=(14*SC+3)+"px "+fnt;ctx.textAlign="center";ctx.fillStyle="rgba(120,170,245,.78)";
   const rankLim=(overhead||fov>75)?2:3;
-  for(const o of CN){if(o.rank>rankLim)continue;eq2hor(o);if(ha<0.02||!proj(hz,ha)||!inChart(px,py,-20))continue;ctx.fillText(o.n.toUpperCase(),px,py);}
+  for(const o of CN){if(o.rank>rankLim)continue;if(!projEq(o)||upZ<0.02||!inChart(px,py,-20))continue;ctx.fillText(o.n.toUpperCase(),px,py);}
   // sun, moon, planets
   drawBodies(ms,fnt);
   // ground and horizon
@@ -175,13 +198,21 @@ function draw(){
   ctx.restore();
   updatePanel(ms);
 }
+// Redraws are coalesced to one per display frame: a drag can deliver many touch-move events per frame, and drawing for each one is what made the chart lag.
+let drawQueued=false;
+function requestDraw(){if(drawQueued)return;drawQueued=true;requestAnimationFrame(()=>{drawQueued=false;draw();});}
 function drawBodies(ms,fnt){
-  const sn=A.sun(ms),mn=A.moon(ms,LAT,LON),pl=A.planets(ms);
-  objs=[];
-  const place=(name,ra,dec,extra)=>{const o=mk(ra,dec);eq2hor(o);const r={name,ra,dec,alt:ha*D,az:A.norm(hz*D),rad:[hz,ha]};return Object.assign(r,extra||{});};
-  const S=place("Sun",sn.ra,sn.dec);objs.push(S);
-  const Mo=place("Moon",mn.ra,mn.dec,{frac:mn.frac,waxing:mn.waxing,elong:mn.elong});Mo.alt=mn.h.alt;Mo.az=mn.h.az;Mo.rad=[mn.h.az*R,mn.h.alt*R];objs.push(Mo);
-  for(const n in pl){const p=place(n,pl[n].ra,pl[n].dec,{mag:pl[n].mag});objs.push(p);}
+  const key=Math.floor(ms/2000);
+  if(key!==bodiesKey||!objs){                       // positions of the Sun, Moon and planets do not depend on the view: recompute every 2 s at most
+    bodiesKey=key;const sn=A.sun(ms),mn=A.moon(ms,LAT,LON),pl=A.planets(ms);
+    objs=[];
+    const place=(name,ra,dec,extra)=>{const o=mk(ra,dec);eq2hor(o);const r={name,ra,dec,alt:ha*D,az:A.norm(hz*D),rad:[hz,ha]};return Object.assign(r,extra||{});};
+    const S0=place("Sun",sn.ra,sn.dec);objs.push(S0);
+    const Mo=place("Moon",mn.ra,mn.dec,{frac:mn.frac,waxing:mn.waxing,elong:mn.elong});Mo.alt=mn.h.alt;Mo.az=mn.h.az;Mo.rad=[mn.h.az*R,mn.h.alt*R];objs.push(Mo);
+    for(const n in pl){const p=place(n,pl[n].ra,pl[n].dec,{mag:pl[n].mag});objs.push(p);}
+    panelDirty=true;
+  }
+  const S=objs[0];
   ctx.textBaseline="middle";ctx.textAlign="left";ctx.font="bold "+(16*SC+5)+"px "+fnt;
   for(const o of objs){
     if(!proj(o.rad[0],o.rad[1])||!inChart(px,py,30))continue;
@@ -248,8 +279,9 @@ function phaseName(o){
 }
 const compass=a=>DIRS[Math.round(a/45)%8];
 let lastPanel=0;
+let panelDirty=true,lastView="";
 function updatePanel(ms){
-  const d=new Date(ms);
+  if(panelDirty){panelDirty=false;const d=new Date(ms);
   $("when").textContent=d.toLocaleDateString([],{weekday:"short",month:"short",day:"numeric"})+" · "+d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+(tOff?"  (not now)":"");
   const S=objs[0];$("twi").textContent="Sun "+Math.round(S.alt)+"° · "+twilight(S.alt);
   let h="";
@@ -259,15 +291,18 @@ function updatePanel(ms){
     if(o.name==="Moon")t=(up?"Alt "+Math.round(o.alt)+"° "+compass(o.az):"Below")+"<br><small>"+phaseName(o)+" "+Math.round(o.frac*100)+"%</small>";
     h+='<button class="ob'+(up?" up":"")+'" data-n="'+o.name+'"><i style="background:'+col+'"></i><b>'+o.name+'</b><span>'+t+'</span></button>';
   }
-  if($("olist").innerHTML!==h)$("olist").innerHTML=h;
+  if($("olist").innerHTML!==h)$("olist").innerHTML=h;}
+  updateView();
+}
+function updateView(){                                  // the direction line and the lit direction button (cheap; also used while dragging)
   const dirTxt=overhead?"Looking straight up":("Facing "+compass(az0)+" ("+Math.round(az0)+"°), "+Math.round(alt0)+"° up, "+Math.round(fov)+"° wide");
-  $("view").textContent=dirTxt;
+  if(dirTxt!==lastView){lastView=dirTxt;$("view").textContent=dirTxt;
   document.querySelectorAll("#bar button[data-d]").forEach(b=>b.classList.toggle("on",!overhead&&Math.abs(((az0-b.dataset.d*45+540)%360)-180)<22.5));
-  $("bar").querySelector("[data-o]").classList.toggle("on",overhead);
+  $("bar").querySelector("[data-o]").classList.toggle("on",overhead);}
 }
 $("olist").addEventListener("click",e=>{
   const b=e.target.closest(".ob");if(!b||!objs)return;const o=objs.find(x=>x.name===b.dataset.n);if(!o)return;
-  overhead=false;az0=o.az;alt0=Math.max(12,Math.min(60,o.alt));draw();
+  overhead=false;az0=o.az;alt0=Math.max(12,Math.min(60,o.alt));requestDraw();
 });
 
 /* ---------- events in the next 7 days ---------- */
@@ -311,21 +346,33 @@ $("bar").addEventListener("click",e=>{
   else if(b.dataset.o){overhead=true;if(!(az0===az0))az0=180;}
   else if(b.dataset.z){fov=Math.max(30,Math.min(150,fov*(b.dataset.z>0?.75:1.333)));}
   else if(b.dataset.t!==undefined){tOff=b.dataset.t==="0"?0:tOff+b.dataset.t*60000;}
-  draw();
+  panelDirty=true;requestDraw();
 });
-// drag to turn the view (or to rotate the overhead chart)
-let drag=null;
-cvs.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY};cvs.setPointerCapture(e.pointerId);});
+// Drag to turn the view (or to rotate the overhead chart). While the finger is down the finished picture is only moved (a cheap
+// display transform, no redraw); the chart is redrawn once when the finger lifts. The shift is worked out from the view
+// change, so it matches what the redraw will show near the centre and stops at the limits like the real view does.
+let drag=null,pan=null;
+cw.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY};pan=null;cw.setPointerCapture(e.pointerId);});
 document.addEventListener("pointerdown",()=>fetch("/api/wake").catch(()=>{}));
-cvs.addEventListener("pointermove",e=>{
+const wrap180=a=>((a+540)%360)-180;
+function applyPan(){
+  panQueued=false;if(!pan)return;
+  if(overhead)cvs.style.transform="rotate("+wrap180(az0-pan.az)+"deg)";
+  else{const k=RAD*R;cvs.style.transform="translate("+(-wrap180(az0-pan.az)*k*Math.cos(pan.alt*R)).toFixed(1)+"px,"+((alt0-pan.alt)*k).toFixed(1)+"px)";}
+  updateView();
+}
+let panQueued=false;
+cw.addEventListener("pointermove",e=>{
   if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;
+  if(!pan){pan={az:az0,alt:alt0};cvs.style.transformOrigin=CX+"px "+CY+"px";}
   const dpp=overhead?90/RAD/2*1.0:fov/(W-X0);                      // degrees per pixel (approximate)
   if(overhead)az0=A.norm(az0-dx*0.25);
   else{az0=A.norm(az0-dx*dpp);alt0=Math.max(0,Math.min(70,alt0+dy*dpp));}
-  draw();
+  if(!panQueued){panQueued=true;requestAnimationFrame(applyPan);}
 });
-const endDrag=()=>{drag=null;};cvs.addEventListener("pointerup",endDrag);cvs.addEventListener("pointercancel",endDrag);
-cvs.addEventListener("wheel",e=>{e.preventDefault();fov=Math.max(30,Math.min(150,fov*(e.deltaY>0?1.12:.89)));draw();},{passive:false});
+const endDrag=()=>{drag=null;if(pan){pan=null;cvs.style.transform="none";draw();}};
+cw.addEventListener("pointerup",endDrag);cw.addEventListener("pointercancel",endDrag);
+cw.addEventListener("wheel",e=>{e.preventDefault();fov=Math.max(30,Math.min(150,fov*(e.deltaY>0?1.12:.89)));requestDraw();},{passive:false});
 addEventListener("resize",resize);
 
 /* ---------- start ---------- */
