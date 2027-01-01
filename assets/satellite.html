@@ -111,7 +111,8 @@ const css=cv;
 const marker=L.marker([0,0],{icon:L.divIcon({className:"iss",html:"🛰️",iconSize:[40,40]}),interactive:false}).addTo(map);
 const foot=L.circle([0,0],{radius:2e6,color:"#fff",weight:1,fillOpacity:.08,interactive:false}).addTo(map);
 const trackLine=L.polyline([],{color:css("--track"),weight:2,dashArray:"6 6",interactive:false}).addTo(map);
-L.circleMarker([42.808383,-84.143206],{radius:6,color:"#fff",fillColor:css("--accent"),fillOpacity:1,interactive:false}).addTo(map);
+// the house marker follows lat/lon in config.json (read from /api/state)
+fetch("/api/state").then(r=>r.json()).then(j=>{const h=j.home||{};if(isFinite(h.lat)&&isFinite(h.lon))L.circleMarker([h.lat,h.lon],{radius:6,color:"#fff",fillColor:css("--accent"),fillOpacity:1,interactive:false}).addTo(map);}).catch(()=>{});
 
 async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json();}
 const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
