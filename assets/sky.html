@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Star Chart</title>
+<link rel="stylesheet" href="theme.css"><script src="theme.js"></script>
+<style>
+html,body{overflow:hidden}
+#sky{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;background:#02040c}
+.panel{position:absolute;z-index:500;padding:14px 18px}
+.panel h2{margin:0 0 6px;font-size:24px;color:var(--accent)}
+#left{position:absolute;z-index:500;left:20px;top:20px;bottom:104px;width:300px;display:flex;flex-direction:column;gap:12px}
+#left .panel{position:relative;left:auto;top:auto;bottom:auto}
+#objs{flex:none;padding:12px 10px 12px 14px}
+#evp{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 10px 10px 14px}
+#evlist{flex:1;min-height:0;overflow:hidden}
+.ev{display:block;width:100%;text-align:left;padding:4px 8px;margin-bottom:3px;font:inherit;color:var(--text);background:transparent;border:0;border-radius:var(--r-list);cursor:pointer;text-transform:inherit;letter-spacing:inherit}
+.ev:active{background:var(--btn-press)}
+.ev small{display:block;font-size:14px;color:var(--dim);line-height:1.1}
+.ev span{display:block;font-size:18px;line-height:1.1}
+#evall{flex:none;margin-top:6px;font:inherit;font-size:20px;text-transform:inherit;letter-spacing:inherit;font-weight:var(--btn-weight);color:var(--btn-fg);background:var(--btn-alt);border:0;border-radius:var(--r-btn);height:42px;cursor:pointer}
+#evall:active{background:var(--btn-press)}
+#evov{position:fixed;inset:0;z-index:800;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center}
+#evov.on{display:flex}
+#evbox{position:relative;width:min(1180px,92vw);max-height:86vh;overflow:auto;padding:18px 26px 22px}
+#evbox h2{font-size:30px;margin-bottom:10px}
+#evclose{position:absolute;right:18px;top:14px;font:inherit;font-size:22px;text-transform:inherit;letter-spacing:inherit;font-weight:var(--btn-weight);color:var(--btn-fg);background:var(--btn-bg);border:0;border-radius:var(--r-back);padding:8px 22px;cursor:pointer}
+.er{display:flex;gap:20px;padding:9px 0;border-top:2px solid var(--dim)}
+.er:first-of-type{border-top:0}
+.er .w{flex:none;width:190px;font-size:20px;color:var(--accent);line-height:1.15}
+.er .w small{display:block;color:var(--dim);font-size:16px}
+.er .d b{display:block;font-weight:inherit;font-size:24px;color:var(--text);line-height:1.1}
+.er .d span{display:block;font-size:18px;color:var(--dim);line-height:1.2;margin-top:3px}
+.none{font-size:18px;color:var(--dim);padding:6px 8px}
+#when{font-size:19px;color:var(--text);line-height:1.15}
+#twi{font-size:16px;color:var(--dim);margin:4px 0 8px;line-height:1.15}
+.ob{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:5px 8px;margin-bottom:4px;font:inherit;font-size:20px;
+  color:var(--text);background:transparent;border:0;border-radius:var(--r-list);cursor:pointer;text-transform:inherit;letter-spacing:inherit}
+.ob:active{background:var(--btn-press)}
+.ob i{flex:none;width:14px;height:14px;border-radius:50%;display:inline-block}
+.ob b{flex:none;font-weight:inherit;min-width:70px}
+.ob span{color:var(--dim);font-size:17px;line-height:1.1;flex:1;text-align:right;white-space:nowrap}
+.ob.up span{color:var(--accent)}
+.ob span small{font-size:13px;color:var(--dim)}
+#back{position:absolute;z-index:500;right:20px;top:20px;padding:12px 26px;font-size:24px}
+#bar{left:348px;right:20px;bottom:18px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;border-left:0}
+#bar button{font:inherit;font-size:24px;text-transform:inherit;letter-spacing:inherit;font-weight:var(--btn-weight);color:var(--btn-fg);background:var(--btn-bg);
+  border:0;border-radius:var(--r-btn);height:50px;min-width:58px;padding:0 16px;cursor:pointer}
+#bar button:active{background:var(--btn-press)}
+#bar button.on{background:var(--btn-seg-on)}
+#bar button.alt{background:var(--btn-alt)}
+#bar .sep{width:14px}
+#view{right:20px;top:86px;font-size:18px;color:var(--dim);padding:8px 14px;text-align:right}
+</style></head>
+<body class="mappage">
+<canvas id="sky"></canvas>
+<div id="left">
+ <div class="panel" id="objs"><h2>Sky now</h2><div id="when">--</div><div id="twi"></div><div id="olist"></div></div>
+ <div class="panel" id="evp"><h2>Next 7 days</h2><div id="evlist"></div><button id="evall">All events</button></div>
+</div>
+<div id="evov"><div class="panel" id="evbox"><h2>Coming up: next 7 days</h2><button id="evclose">Close</button><div id="evfull"></div></div></div>
+<a id="back" href="/">Back</a>
+<div class="panel" id="view">--</div>
+<div class="panel" id="bar"></div>
+<script src="sky-data.js"></script>
+<script src="sky-astro.js"></script>
+<script src="sky-events.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const q=new URLSearchParams(location.search);
+const safeFrom=(s,d)=>/^\/(?![\/\\])\S*$/.test(s||"")?s:d;   // same-site paths only
+$("back").href=safeFrom(q.get("from"),"/");
+{const l=document.createElement("link");l.rel="stylesheet";l.href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;700&display=swap";document.head.appendChild(l);}
+const A=SkyAstro,R=A.R,D=A.D,cv=n=>getComputedStyle(document.body).getPropertyValue(n).trim();
+const FONT=()=>getComputedStyle(document.body).fontFamily;
+
+/* ---------- state ---------- */
+let LAT=null,LON=null;                       // the house, from /api/state
+let az0=180,alt0=30,fov=100,overhead=false;  // view: facing azimuth, altitude of the centre, horizontal field of view (degrees)
+let tOff=0;                                  // minutes-scale time offset in ms (0 = now)
+const nowMs=()=>Date.now()+tOff;
+
+/* ---------- catalogue, precessed from J2000 to the date shown (recomputed when the month changes) ---------- */
+let precKey=null,ST=[],NM=[],LN=[],CN=[],EC=[];
+const mk=(ra,dec)=>({ra:ra,sd:Math.sin(dec*R),cd:Math.cos(dec*R)});
+function prepare(ms){
+  const key=Math.floor(ms/2.6e9);if(key===precKey)return;precKey=key;
+  const M=A.precMatrix(A.cent(A.jd(ms))),P=(ra,dec)=>{const p=A.precess(M,ra,dec);return mk(p.ra,p.dec);};
+  ST=SKY_STARS.map(s=>{const o=P(s[0],s[1]);o.m=s[2];o.bv=s[3];return o;});
+  NM=SKY_NAMED.map(s=>{const o=P(s[0],s[1]);o.n=s[2];o.m=s[3];return o;});
+  LN=[];for(const k in SKY_LINES)SKY_LINES[k].forEach(seg=>LN.push(seg.map(p=>P(p[0],p[1]))));
+  CN=SKY_CONS.map(c=>{const o=P(c[2],c[3]);o.n=c[1];o.rank=c[4];return o;});
+  const eps=A.obliq(A.cent(A.jd(ms)));EC=[];
+  for(let l=0;l<=360;l+=3){const e=A.eclToEq(l*R,0,eps);EC.push(mk(e.ra,e.dec));}
+}
+function bvColor(b){                                         // B-V colour index to a star colour
+  if(b<-0.1)return"#a9bdff";if(b<0.2)return"#d4deff";if(b<0.5)return"#f4f4ff";if(b<0.8)return"#fff3d6";if(b<1.2)return"#ffd6a0";return"#ffb98a";
+}
+
+/* ---------- canvas and projection ---------- */
+const cvs=$("sky"),ctx=cvs.getContext("2d");
+let W=0,H=0,X0=344,CX=0,CY=0,SC=1,RAD=1,sh0=0,ch0=1,A0=0;
+const BM=96;                                  // room kept clear for the button bar
+function resize(){
+  const dpr=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  cvs.width=Math.round(W*dpr);cvs.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
+  X0=W>900?344:0;draw();
+}
+function setupProj(){
+  const wc=W-X0,hc=H-BM;CX=X0+wc/2;CY=hc/2;SC=Math.min(wc,hc)/900;
+  if(overhead){RAD=(Math.min(wc,hc)/2-40)/2;A0=az0*R;sh0=1;ch0=0;}
+  else{RAD=(wc/2)/(2*Math.tan(fov*R/4));A0=az0*R;sh0=Math.sin(alt0*R);ch0=Math.cos(alt0*R);}
+}
+// stereographic projection of (azimuth, altitude) in radians about the view centre; returns false when far behind the view
+let px=0,py=0;
+function proj(az,alt){
+  const dA=az-A0,ca=Math.cos(alt),sa=Math.sin(alt),cdA=Math.cos(dA);
+  const cosc=sh0*sa+ch0*ca*cdA,den=1+cosc;if(den<0.16)return false;
+  const k=2/den;px=CX+RAD*k*ca*Math.sin(dA);py=CY-RAD*k*(ch0*sa-sh0*ca*cdA);return true;
+}
+let LST=0;
+let ha=0,hz=0;                                       // results of eq2hor: altitude and azimuth, radians
+function eq2hor(o){
+  const Hh=(LST-o.ra)*R,ch=Math.cos(Hh),sH=Math.sin(Hh);
+  const sa=SLAT*o.sd+CLAT*o.cd*ch;ha=Math.asin(sa>1?1:sa<-1?-1:sa);
+  hz=Math.atan2(-o.cd*sH,o.sd*CLAT-o.cd*SLAT*ch);
+}
+let SLAT=0,CLAT=1;
+
+/* ---------- drawing ---------- */
+const PCOL={Mercury:"#b9b3a8",Venus:"#fff0b8",Mars:"#ff7a4d",Jupiter:"#f0d2a0",Saturn:"#e8cf7a",Uranus:"#8fe3ea",Neptune:"#6f8dff"};
+const DIRS=["N","NE","E","SE","S","SW","W","NW"];
+function inChart(x,y,m){return x>X0-m&&x<W+m&&y>-m&&y<H+m;}
+function polyline(pts,close){ctx.beginPath();let pen=false;for(const p of pts){if(!p){pen=false;continue;}if(pen)ctx.lineTo(p[0],p[1]);else ctx.moveTo(p[0],p[1]);pen=true;}if(close)ctx.closePath();}
+function ring(alt){                                   // a circle of constant altitude
+  const pts=[];for(let a=0;a<=360;a+=4){pts.push(proj(a*R,alt*R)?[px,py]:null);}return pts;
+}
+let objs=null;
+function draw(){
+  if(LAT===null){return;}
+  const ms=nowMs();prepare(ms);refreshEvents(ms);setupProj();
+  LST=A.gmst(ms)+LON;SLAT=Math.sin(LAT*R);CLAT=Math.cos(LAT*R);
+  const fnt=FONT(),acc=cv("--accent")||"#ffb84d",txt=cv("--text")||"#fff",dim=cv("--dim")||"#99a";
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle="#02040c";ctx.fillRect(0,0,W,H);
+  ctx.save();ctx.beginPath();ctx.rect(X0,0,W-X0,H);ctx.clip();
+  // sky
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,"#03060f");g.addColorStop(1,"#0a1630");ctx.fillStyle=g;ctx.fillRect(X0,0,W-X0,H);
+  // altitude rings
+  ctx.lineWidth=1.6;ctx.strokeStyle="rgba(175,200,245,.42)";ctx.fillStyle="rgba(190,208,245,.8)";ctx.font=(15*SC+3)+"px "+fnt;
+  for(const a of[30,60]){polyline(ring(a));ctx.stroke();if(overhead&&proj(A0+Math.PI,a*R)){ctx.fillText(a+"°",px+4,py-3);}}
+  // ecliptic
+  ctx.strokeStyle="rgba(255,200,90,.32)";ctx.setLineDash([10,8]);ctx.lineWidth=1.4;
+  polyline(EC.map(o=>{eq2hor(o);return proj(hz,ha)?[px,py]:null;}));ctx.stroke();ctx.setLineDash([]);
+  // constellation lines
+  ctx.strokeStyle="rgba(110,160,235,.5)";ctx.lineWidth=1.3;ctx.beginPath();
+  for(const seg of LN){let pen=false;for(const o of seg){eq2hor(o);if(proj(hz,ha)){if(pen)ctx.lineTo(px,py);else ctx.moveTo(px,py);pen=true;}else pen=false;}}
+  ctx.stroke();
+  // stars
+  for(const o of ST){eq2hor(o);if(!proj(hz,ha)||!inChart(px,py,8))continue;
+    const r=Math.max(.75,(5.7-o.m)*.56*SC);
+    if(o.m<1.6){ctx.fillStyle="rgba(200,215,255,.16)";ctx.beginPath();ctx.arc(px,py,r*2.4,0,7);ctx.fill();}
+    ctx.fillStyle=bvColor(o.bv);ctx.beginPath();ctx.arc(px,py,r,0,7);ctx.fill();}
+  // star names
+  ctx.font=(14*SC+3)+"px "+fnt;ctx.fillStyle="rgba(215,225,255,.78)";ctx.textBaseline="middle";ctx.textAlign="left";
+  const nameLim=(overhead||fov>85)?1.6:2.3;
+  for(const o of NM){if(o.m>nameLim)continue;eq2hor(o);if(ha<0||!proj(hz,ha)||!inChart(px,py,0))continue;ctx.fillText(o.n,px+8*SC+3,py-7*SC);}
+  // constellation names
+  ctx.font=(14*SC+3)+"px "+fnt;ctx.textAlign="center";ctx.fillStyle="rgba(120,170,245,.78)";
+  const rankLim=(overhead||fov>75)?2:3;
+  for(const o of CN){if(o.rank>rankLim)continue;eq2hor(o);if(ha<0.02||!proj(hz,ha)||!inChart(px,py,-20))continue;ctx.fillText(o.n.toUpperCase(),px,py);}
+  // sun, moon, planets
+  drawBodies(ms,fnt);
+  // ground and horizon
+  drawGround(acc,fnt);
+  ctx.restore();
+  updatePanel(ms);
+}
+function drawBodies(ms,fnt){
+  const sn=A.sun(ms),mn=A.moon(ms,LAT,LON),pl=A.planets(ms);
+  objs=[];
+  const place=(name,ra,dec,extra)=>{const o=mk(ra,dec);eq2hor(o);const r={name,ra,dec,alt:ha*D,az:A.norm(hz*D),rad:[hz,ha]};return Object.assign(r,extra||{});};
+  const S=place("Sun",sn.ra,sn.dec);objs.push(S);
+  const Mo=place("Moon",mn.ra,mn.dec,{frac:mn.frac,waxing:mn.waxing,elong:mn.elong});Mo.alt=mn.h.alt;Mo.az=mn.h.az;Mo.rad=[mn.h.az*R,mn.h.alt*R];objs.push(Mo);
+  for(const n in pl){const p=place(n,pl[n].ra,pl[n].dec,{mag:pl[n].mag});objs.push(p);}
+  ctx.textBaseline="middle";ctx.textAlign="left";ctx.font="bold "+(16*SC+5)+"px "+fnt;
+  for(const o of objs){
+    if(!proj(o.rad[0],o.rad[1])||!inChart(px,py,30))continue;
+    if(o.name==="Sun"){
+      const gl=ctx.createRadialGradient(px,py,2,px,py,46*SC+10);gl.addColorStop(0,"rgba(255,220,90,.55)");gl.addColorStop(1,"rgba(255,200,60,0)");
+      ctx.fillStyle=gl;ctx.beginPath();ctx.arc(px,py,46*SC+10,0,7);ctx.fill();
+      ctx.fillStyle="#ffd84a";ctx.beginPath();ctx.arc(px,py,13*SC+4,0,7);ctx.fill();
+      ctx.fillStyle="#ffe9a0";ctx.fillText("Sun",px+18*SC+8,py);
+    }else if(o.name==="Moon"){
+      drawMoon(o,px,py,14*SC+4,S);ctx.fillStyle="#e8ecf5";ctx.fillText("Moon",px+18*SC+8,py);
+    }else{
+      const big=o.mag<=1,r=o.mag>5?2.4*SC+.6:Math.max(3,(3.7-.8*o.mag)*SC+.5);
+      if(big){ctx.fillStyle="rgba(255,255,230,.18)";ctx.beginPath();ctx.arc(px,py,r*2.6,0,7);ctx.fill();}
+      ctx.fillStyle=PCOL[o.name];ctx.beginPath();ctx.arc(px,py,r,0,7);ctx.fill();
+      ctx.fillStyle=PCOL[o.name];ctx.fillText(o.name,px+r+7,py);
+    }
+  }
+}
+function drawMoon(m,x,y,r,S){
+  let ang=0;const sx=px,sy=py;
+  if(proj(S.rad[0],S.rad[1]))ang=Math.atan2(py-y,px-x);else ang=0;px=sx;py=sy;
+  ctx.save();ctx.translate(x,y);ctx.rotate(ang);
+  ctx.fillStyle="#3b4150";ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.fill();
+  const a=r*Math.cos(m.elong*R);                       // terminator half-width: r at new, 0 at quarter, -r at full
+  ctx.fillStyle="#eef1f8";ctx.beginPath();ctx.moveTo(0,-r);ctx.arc(0,0,r,-Math.PI/2,Math.PI/2,false);
+  for(let t=90;t>=-90;t-=6)ctx.lineTo(a*Math.cos(t*R),r*Math.sin(t*R));
+  ctx.closePath();ctx.fill();ctx.restore();
+  ctx.strokeStyle="rgba(230,235,250,.5)";ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.stroke();
+}
+function drawGround(acc,fnt){
+  ctx.fillStyle="rgba(0,0,6,.82)";
+  if(overhead){
+    const cx=CX,cy=CY,rr=2*RAD;ctx.beginPath();ctx.rect(X0,0,W-X0,H);ctx.moveTo(cx+rr,cy);ctx.arc(cx,cy,rr,0,Math.PI*2,true);ctx.fill("evenodd");
+    ctx.strokeStyle="rgba(255,200,120,.75)";ctx.lineWidth=2;ctx.beginPath();ctx.arc(cx,cy,rr,0,7);ctx.stroke();
+  }else{
+    const v=[];for(let a=-110;a<=110;a+=2){if(proj((az0+a)*R,0))v.push([px,py]);}
+    if(v.length>1){
+      v.sort((p,q)=>p[0]-q[0]);
+      ctx.beginPath();ctx.moveTo(X0-2,v[0][1]);for(const p of v)ctx.lineTo(p[0],p[1]);ctx.lineTo(W+2,v[v.length-1][1]);ctx.lineTo(W+2,H+2);ctx.lineTo(X0-2,H+2);ctx.closePath();ctx.fill();
+      ctx.strokeStyle="rgba(255,200,120,.75)";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X0-2,v[0][1]);for(const p of v)ctx.lineTo(p[0],p[1]);ctx.lineTo(W+2,v[v.length-1][1]);ctx.stroke();
+    }
+  }
+  // compass marks on the horizon
+  ctx.textAlign="center";ctx.textBaseline="middle";
+  for(let a=0;a<360;a+=15){
+    if(!proj(a*R,0))continue;const major=a%45===0;
+    if(!inChart(px,py,30))continue;
+    if(overhead){
+      const dx=px-CX,dy=py-CY,l=Math.hypot(dx,dy)||1,ux=dx/l,uy=dy/l;
+      ctx.strokeStyle="rgba(255,200,120,.7)";ctx.lineWidth=major?2.4:1.2;ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+ux*(major?10:6),py+uy*(major?10:6));ctx.stroke();
+      if(major){ctx.fillStyle=acc;ctx.font="bold "+((a%90===0?30:20)*SC+6)+"px "+fnt;ctx.fillText(DIRS[a/45],px+ux*(26*SC+8),py+uy*(26*SC+8));}
+    }else{
+      ctx.strokeStyle="rgba(255,200,120,.7)";ctx.lineWidth=major?2.4:1.2;ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px,py-(major?12:7));ctx.stroke();
+      if(major){ctx.fillStyle=acc;ctx.font="bold "+((a%90===0?32:22)*SC+6)+"px "+fnt;ctx.fillText(DIRS[a/45],px,py+22*SC+8);}
+    }
+  }
+}
+
+/* ---------- panel ---------- */
+function twilight(alt){return alt>0?"Daylight: stars are not visible now":alt>-6?"Civil twilight":alt>-12?"Nautical twilight":alt>-18?"Astronomical twilight":"Night";}
+function phaseName(o){
+  const e=o.elong;if(e<12||e>=348)return"New moon";if(e<78)return"Waxing crescent";if(e<102)return"First quarter";if(e<168)return"Waxing gibbous";
+  if(e<192)return"Full moon";if(e<258)return"Waning gibbous";if(e<282)return"Last quarter";return"Waning crescent";
+}
+const compass=a=>DIRS[Math.round(a/45)%8];
+let lastPanel=0;
+function updatePanel(ms){
+  const d=new Date(ms);
+  $("when").textContent=d.toLocaleDateString([],{weekday:"short",month:"short",day:"numeric"})+" · "+d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+(tOff?"  (not now)":"");
+  const S=objs[0];$("twi").textContent="Sun "+Math.round(S.alt)+"° · "+twilight(S.alt);
+  let h="";
+  for(const o of objs){
+    const up=o.alt>0,col=o.name==="Sun"?"#ffd84a":o.name==="Moon"?"#e8ecf5":PCOL[o.name];
+    let t=up?"Alt "+Math.round(o.alt)+"° "+compass(o.az):"Below";
+    if(o.name==="Moon")t=(up?"Alt "+Math.round(o.alt)+"° "+compass(o.az):"Below")+"<br><small>"+phaseName(o)+" "+Math.round(o.frac*100)+"%</small>";
+    h+='<button class="ob'+(up?" up":"")+'" data-n="'+o.name+'"><i style="background:'+col+'"></i><b>'+o.name+'</b><span>'+t+'</span></button>';
+  }
+  if($("olist").innerHTML!==h)$("olist").innerHTML=h;
+  const dirTxt=overhead?"Looking straight up":("Facing "+compass(az0)+" ("+Math.round(az0)+"°), "+Math.round(alt0)+"° up, "+Math.round(fov)+"° wide");
+  $("view").textContent=dirTxt;
+  document.querySelectorAll("#bar button[data-d]").forEach(b=>b.classList.toggle("on",!overhead&&Math.abs(((az0-b.dataset.d*45+540)%360)-180)<22.5));
+  $("bar").querySelector("[data-o]").classList.toggle("on",overhead);
+}
+$("olist").addEventListener("click",e=>{
+  const b=e.target.closest(".ob");if(!b||!objs)return;const o=objs.find(x=>x.name===b.dataset.n);if(!o)return;
+  overhead=false;az0=o.az;alt0=Math.max(12,Math.min(60,o.alt));draw();
+});
+
+/* ---------- events in the next 7 days ---------- */
+let evKey=null,evData=[];
+const KCOL={moon:"#e8ecf5",planet:"#f0d2a0",conj:"#9fd0ff",shower:"#ff9ad1",earth:"#8fe3a0",eclipse:"#ff6a5a"};
+function evWhen(e,long){
+  const d=new Date(e.t);
+  if(e.allDay)return{a:d.toLocaleDateString([],{weekday:"short",month:"short",day:"numeric"}),b:"peak night"};
+  return{a:d.toLocaleDateString([],{weekday:"short",month:"short",day:"numeric"}),b:d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})};
+}
+const esc=t=>String(t).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+function renderEvents(){
+  const n=evData.length;
+  let h="";
+  for(const e of evData.slice(0,5)){const w=evWhen(e);h+='<button class="ev"><small style="color:'+(KCOL[e.kind]||"#fff")+'">'+esc(w.a)+" · "+esc(w.b)+'</small><span>'+esc(e.title)+'</span></button>';}
+  if(!n)h='<div class="none">Nothing notable this week.</div>';
+  $("evlist").innerHTML=h;$("evall").textContent=n>5?"All "+n+" events":"Details";
+  let f="";
+  for(const e of evData){const w=evWhen(e);f+='<div class="er"><div class="w">'+esc(w.a)+'<small>'+esc(w.b)+'</small></div><div class="d"><b>'+esc(e.title)+'</b><span>'+esc(e.detail)+'</span></div></div>';}
+  $("evfull").innerHTML=f||'<div class="none">Nothing notable this week.</div>';
+}
+function refreshEvents(ms){
+  const k=Math.floor(ms/3600000);if(k===evKey)return;evKey=k;
+  try{evData=SkyEvents.find(ms,7,LAT,LON);}catch(e){evData=[];console.log("events:",e);}
+  renderEvents();
+}
+$("evp").addEventListener("click",()=>{$("evov").classList.add("on");$("evbox").scrollTop=0;});
+$("evclose").addEventListener("click",e=>{e.stopPropagation();$("evov").classList.remove("on");});
+$("evov").addEventListener("click",e=>{if(e.target===$("evov"))$("evov").classList.remove("on");});
+
+/* ---------- controls ---------- */
+(function(){
+  let h="";DIRS.forEach((n,i)=>{h+='<button data-d="'+i+'">'+n+'</button>';});
+  h+='<span class="sep"></span><button data-o="1" class="alt">Overhead</button><span class="sep"></span><button data-z="-1">&minus;</button><button data-z="1">+</button>'
+    +'<span class="sep"></span><button data-t="-60">&minus;1 h</button><button data-t="0">Now</button><button data-t="60">+1 h</button>';
+  $("bar").innerHTML=h;
+})();
+$("bar").addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.d!==undefined){az0=b.dataset.d*45;if(overhead){overhead=false;alt0=30;}}
+  else if(b.dataset.o){overhead=true;if(!(az0===az0))az0=180;}
+  else if(b.dataset.z){fov=Math.max(30,Math.min(150,fov*(b.dataset.z>0?.75:1.333)));}
+  else if(b.dataset.t!==undefined){tOff=b.dataset.t==="0"?0:tOff+b.dataset.t*60000;}
+  draw();
+});
+// drag to turn the view (or to rotate the overhead chart)
+let drag=null;
+cvs.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY};cvs.setPointerCapture(e.pointerId);});
+document.addEventListener("pointerdown",()=>fetch("/api/wake").catch(()=>{}));
+cvs.addEventListener("pointermove",e=>{
+  if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;
+  const dpp=overhead?90/RAD/2*1.0:fov/(W-X0);                      // degrees per pixel (approximate)
+  if(overhead)az0=A.norm(az0-dx*0.25);
+  else{az0=A.norm(az0-dx*dpp);alt0=Math.max(0,Math.min(70,alt0+dy*dpp));}
+  draw();
+});
+const endDrag=()=>{drag=null;};cvs.addEventListener("pointerup",endDrag);cvs.addEventListener("pointercancel",endDrag);
+cvs.addEventListener("wheel",e=>{e.preventDefault();fov=Math.max(30,Math.min(150,fov*(e.deltaY>0?1.12:.89)));draw();},{passive:false});
+addEventListener("resize",resize);
+
+/* ---------- start ---------- */
+async function init(){
+  try{
+    const r=await fetch("/api/state");const j=await r.json();
+    LAT=+j.home.lat;LON=+j.home.lon;if(!isFinite(LAT)||!isFinite(LON))throw 0;
+  }catch(e){$("when").textContent="Waiting for the house location...";setTimeout(init,4000);return;}
+  resize();
+}
+init();
+setInterval(()=>{if(LAT!==null&&!drag)draw();},15000);   // the sky turns 0.25 degrees in a minute
+</script>
+<script>
+/* Hide the mouse pointer on the touch kiosk, but show it while a real mouse is moving (for testing). */
+(function(){var t,b=document.documentElement;b.classList.add("nocur");
+document.addEventListener("pointermove",function(e){if(e.pointerType&&e.pointerType!=="mouse")return;
+b.classList.remove("nocur");clearTimeout(t);t=setTimeout(function(){b.classList.add("nocur")},3000)});})();
+</script>
+<script src="blank.js"></script>
+</body></html>
